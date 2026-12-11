@@ -1,0 +1,30 @@
+[package]
+name = "audex-desktop"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Aplicación de escritorio Tauri v2 para el motor de audio Audex"
+
+[[bin]]
+name = "audex-desktop"
+path = "src/main.rs"
+
+[dependencies]
+audex-core = { path = "../audex-core" }
+lofty = { workspace = true }
+dirs = { workspace = true }
+tauri = { workspace = true }
+tauri-plugin-dialog = { workspace = true }
+tauri-plugin-opener = { workspace = true }
+trash = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[build-dependencies]
+tauri-build = { workspace = true }

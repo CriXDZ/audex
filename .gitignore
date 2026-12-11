@@ -1,0 +1,45 @@
+# Compilación de Rust
+/target/
+**/*.rs.bk
+
+# Archivos de depuración y temporales
+*.tmp
+*.log
+*.swp
+*.swo
+*~
+
+# IDEs, agentes y arquitectura interna
+.vscode/
+.idea/
+.agent/
+.agents/
+.claude/
+.cursor/
+agent/
+agent.md
+AGENTS.md
+CLAUDE.md
+ARCHITECTURE.md
+
+# Sistema Operativo
+.DS_Store
+Thumbs.db
+
+# Archivos de medios resultantes de pruebas locales
+*.mp3
+*.m4a
+*.wav
+*.flac
+*.opus
+/output/
+/downloads/
+/tests/fixtures/*.tmp
+
+# Frontend Desktop y artefactos de distribucion
+**/node_modules/
+crates/audex-desktop/ui/dist/
+crates/audex-desktop/ui/coverage/
+*.tsbuildinfo
+/dist/
+scripts/release.ps1

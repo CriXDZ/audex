@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Audex",
+  "version": "0.4.0",
+  "identifier": "com.audex.desktop",
+  "build": {
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "ui/dist",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Audex Studio",
+        "width": 1060,
+        "height": 680,
+        "minWidth": 920,
+        "minHeight": 600,
+        "center": true,
+        "decorations": false,
+        "resizable": true,
+        "backgroundColor": "#0c0d10"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' https: data: asset: http://asset.localhost https://asset.localhost; media-src 'self' asset: http://asset.localhost https://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$DESKTOP/**", "$AUDIO/**", "$DOWNLOAD/**", "$HOME/**"]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon_1024.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ]
+  }
+}

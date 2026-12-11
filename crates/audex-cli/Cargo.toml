@@ -1,0 +1,36 @@
+[package]
+name = "audex"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "Herramienta de terminal ultrarrápida para extracción y transcodificación de audio"
+
+[[bin]]
+name = "audex"
+path = "src/main.rs"
+
+[dependencies]
+audex-core = { path = "../audex-core" }
+tokio = { workspace = true }
+clap = { workspace = true }
+indicatif = { workspace = true }
+serde_json = { workspace = true }
+color-eyre = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+cliclack = { workspace = true }
+console = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true }
+
+[dev-dependencies]
+assert_cmd = { workspace = true }
+predicates = { workspace = true }
+
+[[test]]
+name = "cli"
+path = "../../tests/cli.rs"

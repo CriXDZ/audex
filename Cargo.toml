@@ -1,0 +1,59 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/audex-core",
+    "crates/audex-cli",
+    "crates/audex-desktop",
+]
+
+[workspace.package]
+version = "0.4.0"
+edition = "2021"
+authors = ["CriXDZ", "Audex Contributors"]
+license = "Apache-2.0"
+repository = "https://github.com/CriXDZ/audex"
+readme = "README.md"
+
+[workspace.dependencies]
+# Concurrencia y Runtime Asíncrono
+tokio = { version = "1.38", features = ["full"] }
+tokio-util = { version = "0.7" }
+
+# Manejo de Errores y Diagnóstico
+thiserror = "1.0"
+color-eyre = "0.6"
+
+# Telemetría y Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Serialización
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# CLI y TUI
+clap = { version = "4.5", features = ["derive", "cargo"] }
+indicatif = { version = "0.17", features = ["tokio"] }
+cliclack = "0.5.6"
+console = "0.16.6"
+windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }
+
+# Metadatos Multimedia
+lofty = "0.21"
+
+# Utilidades de Sistema
+which = "6.0"
+tempfile = "3.10"
+assert_cmd = "2.0"
+predicates = "3.1"
+dirs = "5.0"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+url = "2.5"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# Interfaz de Escritorio (Tauri v2)
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-build = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+trash = "5"

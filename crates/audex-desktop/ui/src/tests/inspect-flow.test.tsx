@@ -1,0 +1,78 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMockAudexClient, SAMPLE_INSPECTED } from "./mocks/audexClientMock";
+
+const mockClient = createMockAudexClient();
+vi.mock("../services/audexClient", () => ({
+  audexClient: mockClient
+}));
+
+const { App } = await import("../App");
+
+describe("Flujo de inspeccion de enlaces y manejo de errores humanos", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockClient.getDefaultDestination.mockResolvedValue("C:\\Users\\Test\\Downloads");
+    mockClient.listFolderTracks.mockResolvedValue([]);
+    mockClient.inspectSource.mockResolvedValue(SAMPLE_INSPECTED);
+  });
+
+  it("muestra aviso humano si se intenta inspeccionar vacio", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /Inspeccionar/i }));
+
+    expect(
+      await screen.findByText("Pega un enlace o selecciona un archivo primero.")
+    ).toBeInTheDocument();
+    expect(mockClient.inspectSource).not.toHaveBeenCalled();
+  });
+
+  it("inspecciona con Enter y limpia la vista previa al editar el texto o cambiar de origen", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const input = screen.getByPlaceholderText(/Pega un enlace/i);
+    await user.type(input, "https://www.youtube.com/watch?v=123{Enter}");
+
+    expect(await screen.findByText("Inner Light")).toBeInTheDocument();
+    expect(screen.getByText("Elderbrook")).toBeInTheDocument();
+    expect(mockClient.inspectSource).toHaveBeenCalledWith(
+      "url",
+      "https://www.youtube.com/watch?v=123"
+    );
+
+    await user.type(input, "x");
+    await waitFor(() => {
+      expect(screen.queryByText("Inner Light")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Tu música en calidad de estudio")).toBeInTheDocument();
+  });
+
+  it("muestra errores humanos devueltos por el servicio y permite cerrarlos", async () => {
+    mockClient.inspectSource.mockRejectedValueOnce({
+      headline: "Error temporal",
+      summary: "El sitio limitó las peticiones temporalmente.",
+      remediation: "Espera unos segundos y vuelve a intentarlo.",
+      retryable: true
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    const input = screen.getByPlaceholderText(/Pega un enlace/i);
+    await user.type(input, "https://www.youtube.com/watch?v=999{Enter}");
+
+    expect(await screen.findByText("El sitio limitó las peticiones temporalmente.")).toBeInTheDocument();
+    expect(screen.getByText("Puedes reintentar")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cerrar aviso" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByText("El sitio limitó las peticiones temporalmente.")
+      ).not.toBeInTheDocument();
+    });
+  });
+});
