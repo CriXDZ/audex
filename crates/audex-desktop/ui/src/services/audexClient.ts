@@ -123,7 +123,14 @@ export const audexClient = {
         cookiesPath: null
       });
       rawMetadataCache.set(key, dto);
-      return mapTrackMetadata(dto, key);
+      const mapped = mapTrackMetadata(dto, key);
+      if (kind === "localFile" && mapped.coverCandidates.length === 0) {
+        const localCover = await this.getTrackCover(rawValue.trim());
+        if (localCover) {
+          return { ...mapped, coverCandidates: [localCover] };
+        }
+      }
+      return mapped;
     } catch (err) {
       throw mapError(err);
     }
@@ -236,22 +243,30 @@ export const audexClient = {
     }
   },
 
-  async checkSystemHealth(): Promise<SystemHealth> {
+  async checkSystemHealth(outputDir?: string): Promise<SystemHealth> {
     try {
-      const report = await invoke<DoctorReportDto>("cmd_diagnose");
+      const report = await invoke<DoctorReportDto>("cmd_diagnose", {
+        outputDir: outputDir?.trim() || null
+      });
       return mapDoctorReport(report);
     } catch (err) {
       throw mapError(err);
     }
   },
 
-  async repairSystem(onUpdate: (update: RepairUpdate) => void): Promise<SystemHealth> {
+  async repairSystem(
+    onUpdate: (update: RepairUpdate) => void,
+    outputDir?: string
+  ): Promise<SystemHealth> {
     const channel = new Channel<InstallProgressDto>();
     channel.onmessage = (evt) => {
       onUpdate(mapInstallProgress(evt));
     };
     try {
-      const report = await invoke<DoctorReportDto>("cmd_repair", { onProgress: channel });
+      const report = await invoke<DoctorReportDto>("cmd_repair", {
+        outputDir: outputDir?.trim() || null,
+        onProgress: channel
+      });
       return mapDoctorReport(report);
     } catch (err) {
       throw mapError(err);

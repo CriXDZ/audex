@@ -36,6 +36,7 @@ fn init_tracing(quiet: bool, json_output: bool, verbose: u8) {
 
 async fn prompt_interactive_doctor_fixes(
     engine: &AudexEngine,
+    output_dir: &std::path::Path,
     report: &mut DoctorReport,
 ) -> Result<bool> {
     let mut updated = false;
@@ -82,13 +83,18 @@ async fn prompt_interactive_doctor_fixes(
     }
 
     if updated {
-        *report = engine.diagnose().await?;
+        *report = engine.diagnose_for_dir(Some(output_dir)).await?;
     }
     Ok(updated)
 }
 
-async fn run_doctor_command(engine: &AudexEngine, fix: bool, json_output: bool) -> Result<()> {
-    let mut report = engine.diagnose().await?;
+async fn run_doctor_command(
+    engine: &AudexEngine,
+    output_dir: &std::path::Path,
+    fix: bool,
+    json_output: bool,
+) -> Result<()> {
+    let mut report = engine.diagnose_for_dir(Some(output_dir)).await?;
 
     if fix && report.can_auto_repair {
         if !json_output {
@@ -98,7 +104,7 @@ async fn run_doctor_command(engine: &AudexEngine, fix: bool, json_output: bool) 
                 style("▸").cyan().bold(),
             );
         }
-        report = engine.repair(None).await?;
+        report = engine.repair_for_dir(Some(output_dir), None).await?;
         if !json_output {
             println!(
                 "{}  {} Dependencias locales actualizadas.",
@@ -117,7 +123,7 @@ async fn run_doctor_command(engine: &AudexEngine, fix: bool, json_output: bool) 
     if !fix
         && !json_output
         && std::io::stdin().is_terminal()
-        && prompt_interactive_doctor_fixes(engine, &mut report).await?
+        && prompt_interactive_doctor_fixes(engine, output_dir, &mut report).await?
     {
         ok = DoctorCli::print_report(&report);
     }
@@ -328,7 +334,9 @@ async fn main() -> Result<()> {
     let engine = AudexEngine::new();
     let command = cli.command.clone();
     let run_res = match command {
-        Some(Commands::Doctor { fix }) => run_doctor_command(&engine, fix, json_output).await,
+        Some(Commands::Doctor { fix }) => {
+            run_doctor_command(&engine, &cli.output_dir, fix, json_output).await
+        }
         Some(Commands::Convert { url }) => {
             let mut local_cli = cli;
             if url.is_some() {

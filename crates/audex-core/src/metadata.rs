@@ -1,5 +1,5 @@
-use lofty::config::WriteOptions;
-use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::config::{ParseOptions, WriteOptions};
+use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::picture::MimeType;
 use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag, TagExt};
@@ -12,7 +12,7 @@ use tracing::{debug, info, instrument, warn};
 
 use crate::error::{AudexError, Result};
 use crate::process::ProcessCommand;
-use crate::types::{is_private_or_local_host, TrackMetadata};
+use crate::types::{is_lossy_codec_name, is_private_or_local_host, TrackMetadata};
 
 const MAX_COVER_BYTES: usize = 10 * 1024 * 1024;
 const COVER_TIMEOUT_SECS: u64 = 15;
@@ -276,6 +276,17 @@ impl MetadataEngine {
         file_path: impl AsRef<Path>,
         metadata: &TrackMetadata,
     ) -> Result<()> {
+        self.write_metadata_with_cover(file_path, metadata, None)
+            .await
+    }
+
+    #[instrument(skip(self, file_path, metadata, local_cover), fields(path = %file_path.as_ref().display()))]
+    pub async fn write_metadata_with_cover(
+        &self,
+        file_path: impl AsRef<Path>,
+        metadata: &TrackMetadata,
+        local_cover: Option<(Vec<u8>, MimeType)>,
+    ) -> Result<()> {
         let path = file_path.as_ref();
         if !path.exists() {
             return Err(AudexError::FileNotFound(path.to_path_buf()));
@@ -320,7 +331,8 @@ impl MetadataEngine {
             tag.insert_text(ItemKey::ReplayGainTrackPeak, rg_peak.clone());
         }
 
-        self.attach_cover_art(path, metadata, tag).await;
+        self.attach_cover_art(path, metadata, local_cover, tag)
+            .await;
 
         tag.save_to_path(path, WriteOptions::default())
             .map_err(|e| AudexError::Metadata(format!("Error guardando tags con lofty: {}", e)))?;
@@ -339,28 +351,45 @@ impl MetadataEngine {
         })
     }
 
-    async fn attach_cover_art(&self, path: &Path, metadata: &TrackMetadata, tag: &mut Tag) {
-        let is_wav = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
-        if is_wav {
-            return;
+    pub fn read_embedded_cover(file_path: impl AsRef<Path>) -> Option<(Vec<u8>, MimeType)> {
+        let path = file_path.as_ref();
+        if !path.is_file() {
+            return None;
+        }
+        let tagged = Probe::open(path)
+            .ok()?
+            .options(
+                ParseOptions::new()
+                    .read_properties(false)
+                    .read_cover_art(true),
+            )
+            .read()
+            .ok()?;
+
+        let picture = tagged
+            .primary_tag()
+            .into_iter()
+            .chain(tagged.tags())
+            .find_map(|t| t.pictures().first())?;
+
+        let data = picture.data();
+        if data.is_empty() || data.len() > MAX_COVER_BYTES {
+            return None;
         }
 
-        let candidates: Vec<String> = if !metadata.cover_candidates.is_empty() {
-            metadata.cover_candidates.clone()
-        } else {
-            metadata.cover_url.iter().cloned().collect()
-        };
-        if candidates.is_empty() {
-            return;
-        }
+        let mime = Self::detect_image_mime(data)
+            .or_else(|| picture.mime_type().cloned())
+            .unwrap_or(MimeType::Jpeg);
 
-        let Some((image_bytes, mime)) = self.fetch_cover_from_candidates(&candidates).await else {
-            return;
-        };
+        Some((data.to_vec(), mime))
+    }
 
+    async fn embed_picture_into_tag(
+        path: &Path,
+        image_bytes: Vec<u8>,
+        mime: MimeType,
+        tag: &mut Tag,
+    ) {
         let is_webp = matches!(mime, MimeType::Unknown(ref s) if s == "image/webp");
         if !is_webp || Self::container_supports_webp(path) {
             let picture = lofty::picture::Picture::new_unchecked(
@@ -370,7 +399,7 @@ impl MetadataEngine {
                 image_bytes,
             );
             tag.push_picture(picture);
-            info!("Carátula descargada e inyectada exitosamente en memoria");
+            info!("Carátula inyectada exitosamente en memoria");
             return;
         }
 
@@ -389,6 +418,42 @@ impl MetadataEngine {
                 path.display()
             );
         }
+    }
+
+    async fn attach_cover_art(
+        &self,
+        path: &Path,
+        metadata: &TrackMetadata,
+        local_cover: Option<(Vec<u8>, MimeType)>,
+        tag: &mut Tag,
+    ) {
+        let is_wav = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
+        if is_wav {
+            return;
+        }
+
+        if let Some((image_bytes, mime)) = local_cover {
+            Self::embed_picture_into_tag(path, image_bytes, mime, tag).await;
+            return;
+        }
+
+        let candidates: Vec<String> = if !metadata.cover_candidates.is_empty() {
+            metadata.cover_candidates.clone()
+        } else {
+            metadata.cover_url.iter().cloned().collect()
+        };
+        if candidates.is_empty() {
+            return;
+        }
+
+        let Some((image_bytes, mime)) = self.fetch_cover_from_candidates(&candidates).await else {
+            return;
+        };
+
+        Self::embed_picture_into_tag(path, image_bytes, mime, tag).await;
     }
 
     #[instrument(skip(file_path, metadata), fields(path = %file_path.as_ref().display()))]
@@ -428,7 +493,10 @@ impl MetadataEngine {
             if let Some(title) = tag.get_string(&ItemKey::TrackTitle) {
                 metadata.title = title.to_string();
             }
-            if let Some(artist) = tag.get_string(&ItemKey::TrackArtist) {
+            if let Some(artist) = tag
+                .get_string(&ItemKey::TrackArtist)
+                .or_else(|| tag.get_string(&ItemKey::AlbumArtist))
+            {
                 metadata.artist = Some(artist.to_string());
             }
             if let Some(album) = tag.get_string(&ItemKey::AlbumTitle) {
@@ -463,6 +531,25 @@ impl MetadataEngine {
 
         let properties = tagged_file.properties();
         metadata.duration_seconds = Some(properties.duration().as_secs_f64());
+        metadata.source_bitrate_kbps = properties.audio_bitrate().filter(|&b| b > 0);
+        metadata.source_sample_rate = properties.sample_rate().filter(|&sr| sr > 0);
+        let source_codec = match tagged_file.file_type() {
+            FileType::Mpeg => Some("mp3"),
+            FileType::Flac => Some("flac"),
+            FileType::Opus => Some("opus"),
+            FileType::Mp4 => Some("aac"),
+            FileType::Wav => Some("pcm_s16le"),
+            FileType::Vorbis => Some("vorbis"),
+            FileType::Aac => Some("aac"),
+            FileType::Aiff => Some("aiff"),
+            FileType::Ape => Some("ape"),
+            FileType::WavPack => Some("wavpack"),
+            _ => None,
+        };
+        if let Some(codec) = source_codec {
+            metadata.source_codec = Some(codec.to_string());
+            metadata.is_lossy_source = is_lossy_codec_name(codec);
+        }
 
         debug!("Metadatos leídos exitosamente de {}", path.display());
         Ok(metadata)

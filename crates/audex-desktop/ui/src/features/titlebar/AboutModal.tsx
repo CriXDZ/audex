@@ -222,7 +222,7 @@ export function AboutModal({
               Audex Studio
             </h2>
             <p className="mt-1.5 mb-0 text-[12px] font-medium tracking-[0.01em] text-[var(--text-tertiary)] tabular-nums">
-              v0.4.1
+              v0.4.2
             </p>
             <p className="mt-5 mb-0 text-[13px] font-medium text-[var(--text-primary)]">
               Creado por CriXDZ

@@ -58,6 +58,7 @@ struct ChapterTranscodeTask {
     end_time: f64,
     conflict_policy: ConflictPolicy,
     chapter_meta: TrackMetadata,
+    local_cover: Option<(Vec<u8>, lofty::picture::MimeType)>,
     cancel_token: CancellationToken,
     metadata_engine: Option<MetadataEngine>,
 }
@@ -1160,10 +1161,14 @@ impl AudioPipeline {
         let write_res = match task.metadata_engine {
             Some(ref engine) => {
                 engine
-                    .write_metadata_with_client(&part_path, &task.chapter_meta)
+                    .write_metadata_with_cover(&part_path, &task.chapter_meta, task.local_cover)
                     .await
             }
-            None => MetadataEngine::write_metadata(&part_path, &task.chapter_meta).await,
+            None => {
+                MetadataEngine::shared()
+                    .write_metadata_with_cover(&part_path, &task.chapter_meta, task.local_cover)
+                    .await
+            }
         };
         if let Err(err) = write_res {
             warn!("Fallo al inyectar metadatos de capítulo: {:?}", err);
@@ -1190,6 +1195,17 @@ impl AudioPipeline {
         source_file: &Path,
         ext: &str,
         base_metadata: &TrackMetadata,
+    ) -> Result<Vec<PathBuf>> {
+        self.split_audio_by_chapters_with_cover(source_file, ext, base_metadata, None)
+            .await
+    }
+
+    async fn split_audio_by_chapters_with_cover(
+        &self,
+        source_file: &Path,
+        ext: &str,
+        base_metadata: &TrackMetadata,
+        local_cover: Option<(Vec<u8>, lofty::picture::MimeType)>,
     ) -> Result<Vec<PathBuf>> {
         let total = base_metadata.chapters.len();
         if total == 0 {
@@ -1240,6 +1256,7 @@ impl AudioPipeline {
                 end_time: chapter.end_time,
                 conflict_policy,
                 chapter_meta,
+                local_cover: local_cover.clone(),
                 cancel_token: cancel_token.clone(),
                 metadata_engine: self.metadata_engine.clone(),
             };
@@ -1796,18 +1813,32 @@ impl AudioPipeline {
         Ok(())
     }
 
-    async fn inject_metadata_if_needed(&self, part_path: &Path, extracted_meta: &TrackMetadata) {
-        if extracted_meta.title.is_empty() && extracted_meta.replaygain_track_gain.is_none() {
+    async fn inject_metadata_if_needed(
+        &self,
+        part_path: &Path,
+        extracted_meta: &TrackMetadata,
+        local_cover: Option<(Vec<u8>, lofty::picture::MimeType)>,
+    ) {
+        let has_metadata = !extracted_meta.title.is_empty()
+            || extracted_meta.artist.is_some()
+            || extracted_meta.album.is_some()
+            || extracted_meta.replaygain_track_gain.is_some()
+            || local_cover.is_some();
+        if !has_metadata {
             return;
         }
         self.notify(PipelineProgress::InjectingMetadata).await;
         let write_res = match self.metadata_engine {
             Some(ref engine) => {
                 engine
-                    .write_metadata_with_client(part_path, extracted_meta)
+                    .write_metadata_with_cover(part_path, extracted_meta, local_cover)
                     .await
             }
-            None => MetadataEngine::write_metadata(part_path, extracted_meta).await,
+            None => {
+                MetadataEngine::shared()
+                    .write_metadata_with_cover(part_path, extracted_meta, local_cover)
+                    .await
+            }
         };
         if let Err(err) = write_res {
             warn!("Fallo al inyectar metadatos en el contenedor: {:?}", err);
@@ -1954,7 +1985,12 @@ impl AudioPipeline {
             return Err(AudexError::Aborted);
         }
 
-        self.inject_metadata_if_needed(&part_path, &extracted_meta)
+        let local_cover = match &validated_input {
+            InputSource::LocalFile(local_path) => MetadataEngine::read_embedded_cover(local_path),
+            InputSource::Url(_) => None,
+        };
+
+        self.inject_metadata_if_needed(&part_path, &extracted_meta, local_cover.clone())
             .await;
 
         if cancel_token.is_cancelled() {
@@ -1970,7 +2006,7 @@ impl AudioPipeline {
             .await?;
 
         let chapter_paths = if self.options.split_chapters && !extracted_meta.chapters.is_empty() {
-            self.split_audio_by_chapters(&output_path, ext, &extracted_meta)
+            self.split_audio_by_chapters_with_cover(&output_path, ext, &extracted_meta, local_cover)
                 .await?
         } else {
             Vec::new()

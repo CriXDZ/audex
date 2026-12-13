@@ -217,11 +217,25 @@ fn spawn_channel_forwarder<T: Serialize + Send + 'static>(
     (tx, forwarder)
 }
 
+pub fn resolve_doctor_output_dir(output_dir: Option<&str>) -> PathBuf {
+    if let Some(trimmed) = output_dir
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != ".")
+    {
+        return PathBuf::from(trimmed);
+    }
+    dirs::download_dir().unwrap_or_else(|| PathBuf::from("."))
+}
+
 #[tauri::command]
-pub async fn cmd_diagnose(state: State<'_, AppState>) -> Result<DoctorReport, AudexErrorDto> {
+pub async fn cmd_diagnose(
+    state: State<'_, AppState>,
+    output_dir: Option<String>,
+) -> Result<DoctorReport, AudexErrorDto> {
+    let target_dir = resolve_doctor_output_dir(output_dir.as_deref());
     state
         .engine
-        .diagnose()
+        .diagnose_for_dir(Some(&target_dir))
         .await
         .map_err(|err| AudexErrorDto::from(&err))
 }
@@ -229,13 +243,15 @@ pub async fn cmd_diagnose(state: State<'_, AppState>) -> Result<DoctorReport, Au
 #[tauri::command]
 pub async fn cmd_repair(
     state: State<'_, AppState>,
+    output_dir: Option<String>,
     on_progress: Channel<InstallProgress>,
 ) -> Result<DoctorReport, AudexErrorDto> {
+    let target_dir = resolve_doctor_output_dir(output_dir.as_deref());
     let (tx, forwarder) = spawn_channel_forwarder(on_progress);
 
     let result = state
         .engine
-        .repair(Some(tx))
+        .repair_for_dir(Some(&target_dir), Some(tx))
         .await
         .map_err(|err| AudexErrorDto::from(&err));
 
@@ -1103,5 +1119,24 @@ mod tests {
             .expect("valid audio inside folder deleted");
         assert!(!valid_mp3.exists());
         assert!(external_mp3.exists());
+    }
+
+    #[test]
+    fn resolve_doctor_output_dir_prefers_explicit_and_falls_back_to_downloads() {
+        assert_eq!(
+            super::resolve_doctor_output_dir(Some("D:/Audio")),
+            std::path::PathBuf::from("D:/Audio")
+        );
+        let expected_fallback =
+            dirs::download_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
+        assert_eq!(super::resolve_doctor_output_dir(None), expected_fallback);
+        assert_eq!(
+            super::resolve_doctor_output_dir(Some("")),
+            expected_fallback
+        );
+        assert_eq!(
+            super::resolve_doctor_output_dir(Some(".")),
+            expected_fallback
+        );
     }
 }

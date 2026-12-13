@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { audexClient } from "../services/audexClient";
 import type { RepairUpdate, SystemHealth } from "../services/contracts";
 
-export function useEngineHealth() {
+export function useEngineHealth(destinationDir: string, destinationReady: boolean) {
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isChecking, setIsChecking] = useState(true);
@@ -12,7 +12,7 @@ export function useEngineHealth() {
   const refresh = useCallback(async () => {
     setIsChecking(true);
     try {
-      const next = await audexClient.checkSystemHealth();
+      const next = await audexClient.checkSystemHealth(destinationDir);
       setHealth(next);
     } catch {
       setHealth({
@@ -26,11 +26,12 @@ export function useEngineHealth() {
     } finally {
       setIsChecking(false);
     }
-  }, []);
+  }, [destinationDir]);
 
   useEffect(() => {
+    if (!destinationReady) return;
     void refresh();
-  }, [refresh]);
+  }, [destinationReady, refresh]);
 
   const openModal = useCallback(() => setIsOpen(true), []);
   const closeModal = useCallback(() => {
@@ -49,12 +50,15 @@ export function useEngineHealth() {
       metricLabel: "0%"
     });
     try {
-      const updated = await audexClient.repairSystem((evt) => setRepairUpdate(evt));
+      const updated = await audexClient.repairSystem(
+        (evt) => setRepairUpdate(evt),
+        destinationDir
+      );
       setHealth(updated);
     } finally {
       setIsRepairing(false);
     }
-  }, [isRepairing]);
+  }, [destinationDir, isRepairing]);
 
   return {
     health,

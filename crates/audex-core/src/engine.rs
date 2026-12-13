@@ -68,14 +68,27 @@ impl AudexEngine {
     }
 
     pub async fn diagnose(&self) -> Result<DoctorReport> {
-        Doctor::check_all().await
+        self.diagnose_for_dir(None).await
+    }
+
+    pub async fn diagnose_for_dir(&self, output_dir: Option<&Path>) -> Result<DoctorReport> {
+        Doctor::check_all_for_dir(output_dir).await
     }
 
     pub async fn repair(
         &self,
         progress_tx: Option<mpsc::Sender<InstallProgress>>,
     ) -> Result<DoctorReport> {
-        Doctor::repair_with_client(&self.http_client, progress_tx.as_ref()).await
+        self.repair_for_dir(None, progress_tx).await
+    }
+
+    pub async fn repair_for_dir(
+        &self,
+        output_dir: Option<&Path>,
+        progress_tx: Option<mpsc::Sender<InstallProgress>>,
+    ) -> Result<DoctorReport> {
+        Doctor::repair_with_client_for_dir(&self.http_client, output_dir, progress_tx.as_ref())
+            .await
     }
 
     pub async fn apply_ytdlp_fix(

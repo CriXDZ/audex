@@ -165,6 +165,148 @@ mod metadata {
     }
 
     #[tokio::test]
+    async fn local_embedded_cover_and_metadata_preserved_on_write_and_pipeline() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source_mp3 = dir.path().join("source.mp3");
+        let dest_mp3 = dir.path().join("dest.mp3");
+        let dest_wav = dir.path().join("dest.wav");
+
+        let mut frame = vec![0u8; 417];
+        frame[0] = 0xFF;
+        frame[1] = 0xFB;
+        frame[2] = 0x90;
+        frame[3] = 0x00;
+        let mut minimal_mp3 = Vec::with_capacity(417 * 4);
+        for _ in 0..4 {
+            minimal_mp3.extend_from_slice(&frame);
+        }
+        std::fs::write(&source_mp3, &minimal_mp3).expect("write source mp3");
+        std::fs::write(&dest_mp3, &minimal_mp3).expect("write dest mp3");
+        std::fs::write(&dest_wav, fixtures::dummy_wav()).expect("write dest wav");
+
+        let png_bytes: Vec<u8> = vec![
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+
+        let src_meta = TrackMetadata {
+            title: "Estudio Local".into(),
+            artist: Some("Ensamble Acústico".into()),
+            album: Some("Sesiones 2026".into()),
+            year: Some(2026),
+            track_number: Some(2),
+            ..Default::default()
+        };
+
+        let engine = MetadataEngine::new();
+        engine
+            .write_metadata_with_cover(
+                &source_mp3,
+                &src_meta,
+                Some((png_bytes.clone(), lofty::picture::MimeType::Png)),
+            )
+            .await
+            .expect("write source metadata and cover");
+
+        let extracted_cover =
+            MetadataEngine::read_embedded_cover(&source_mp3).expect("cover extracted from source");
+        assert_eq!(extracted_cover.0, png_bytes);
+        assert_eq!(extracted_cover.1, lofty::picture::MimeType::Png);
+
+        let read_src = MetadataEngine::read_metadata(&source_mp3).expect("read source metadata");
+        assert_eq!(read_src.title, "Estudio Local");
+        assert_eq!(read_src.artist.as_deref(), Some("Ensamble Acústico"));
+        assert_eq!(read_src.album.as_deref(), Some("Sesiones 2026"));
+
+        engine
+            .write_metadata_with_cover(&dest_mp3, &read_src, Some(extracted_cover.clone()))
+            .await
+            .expect("write dest metadata and cover");
+
+        let read_dest = MetadataEngine::read_metadata(&dest_mp3).expect("read dest metadata");
+        let dest_cover =
+            MetadataEngine::read_embedded_cover(&dest_mp3).expect("dest preserved cover");
+        assert_eq!(read_dest.title, "Estudio Local");
+        assert_eq!(read_dest.artist.as_deref(), Some("Ensamble Acústico"));
+        assert_eq!(read_dest.album.as_deref(), Some("Sesiones 2026"));
+        assert_eq!(dest_cover.0, png_bytes);
+
+        engine
+            .write_metadata_with_cover(&dest_wav, &read_src, Some(extracted_cover))
+            .await
+            .expect("wav skips cover without error");
+        assert!(MetadataEngine::read_embedded_cover(&dest_wav).is_none());
+
+        let ffmpeg = audex_core::ProcessCommand::find_executable("ffmpeg");
+        if std::process::Command::new(&ffmpeg)
+            .arg("-version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+        {
+            let wav_with_cover_src = dir.path().join("pipe_src.flac");
+            let status = std::process::Command::new(&ffmpeg)
+                .args([
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=440:duration=0.4",
+                    "-c:a",
+                    "flac",
+                    "-y",
+                    &wav_with_cover_src.to_string_lossy(),
+                ])
+                .status()
+                .expect("generate flac fixture");
+            assert!(status.success());
+
+            engine
+                .write_metadata_with_cover(
+                    &wav_with_cover_src,
+                    &src_meta,
+                    Some((png_bytes.clone(), lofty::picture::MimeType::Png)),
+                )
+                .await
+                .expect("embed cover into flac fixture");
+
+            for (idx, profile) in [LoudnessProfile::Off, LoudnessProfile::Streaming]
+                .into_iter()
+                .enumerate()
+            {
+                let out_dir = dir.path().join(format!("out_{}", idx));
+                std::fs::create_dir_all(&out_dir).expect("create out dir");
+                let mut opts = PipelineOptions::from_input(
+                    InputSource::LocalFile(wav_with_cover_src.clone()),
+                    &out_dir,
+                );
+                opts.output_format = OutputFormat::Mp3;
+                opts.loudness_profile = profile;
+                opts.normalize_loudness = profile.requires_reencode();
+
+                let out = AudioPipeline::new(opts)
+                    .with_metadata_engine(engine.clone())
+                    .execute()
+                    .await
+                    .expect("pipeline local conversion succeeded");
+
+                let out_meta =
+                    MetadataEngine::read_metadata(&out.output_path).expect("read converted meta");
+                let out_cover = MetadataEngine::read_embedded_cover(&out.output_path)
+                    .expect("converted output preserved embedded cover");
+                assert_eq!(out_meta.title, "Estudio Local");
+                assert_eq!(out_meta.artist.as_deref(), Some("Ensamble Acústico"));
+                assert_eq!(out_meta.album.as_deref(), Some("Sesiones 2026"));
+                assert_eq!(out_cover.0, png_bytes);
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn ssrf_redirect_blocked() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

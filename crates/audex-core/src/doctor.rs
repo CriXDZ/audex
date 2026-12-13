@@ -159,9 +159,13 @@ pub struct Doctor;
 
 impl Doctor {
     pub async fn check_all() -> Result<DoctorReport> {
+        Self::check_all_for_dir(None).await
+    }
+
+    pub async fn check_all_for_dir(output_dir: Option<&Path>) -> Result<DoctorReport> {
         let (ffmpeg_section, (ytdlp_section, ytdlp_action)) =
             tokio::join!(Self::check_ffmpeg(), Self::check_ytdlp());
-        let env_section = Self::check_environment();
+        let env_section = Self::check_environment_for_dir(output_dir);
 
         let ffmpeg_missing = ffmpeg_section.location.is_none();
         let can_auto_repair = ytdlp_action.is_some() || (cfg!(windows) && ffmpeg_missing);
@@ -455,8 +459,13 @@ impl Doctor {
         (section, action)
     }
 
-    fn check_environment() -> SectionReport {
-        let cwd_ok = Self::check_dir_writable(Path::new("."));
+    pub fn check_environment_for_dir(output_dir: Option<&Path>) -> SectionReport {
+        let target_dir = output_dir
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let is_custom =
+            output_dir.is_some_and(|p| !p.as_os_str().is_empty() && p != Path::new("."));
+        let output_ok = Self::check_dir_writable(target_dir);
         let local_ok = match ProcessCommand::local_bin_dir() {
             Some(dir) => Self::check_dir_writable(&dir),
             None => false,
@@ -465,21 +474,39 @@ impl Doctor {
         let mut checks = Vec::new();
         let mut hints = Vec::new();
 
-        match (cwd_ok, local_ok) {
+        match (output_ok, local_ok) {
             (true, true) => {
+                let detail = if is_custom {
+                    "Carpeta de salida y carpeta de binarios escribibles"
+                } else {
+                    "Directorio actual y carpeta de binarios escribibles"
+                };
                 checks.push(CheckEntry {
                     label: "Escritura".into(),
                     state: CheckState::Ok,
-                    detail: "Directorio actual y carpeta de binarios escribibles".into(),
+                    detail: detail.into(),
                 });
             }
             (false, true) => {
+                let detail = if is_custom {
+                    format!(
+                        "Carpeta de salida sin permisos de escritura ({})",
+                        target_dir.display()
+                    )
+                } else {
+                    "Directorio actual (.) sin permisos de escritura".into()
+                };
+                let hint = if is_custom {
+                    "Elige otra carpeta de salida con permisos de escritura."
+                } else {
+                    "Usa --output-dir <carpeta> con permisos de escritura."
+                };
                 checks.push(CheckEntry {
                     label: "Escritura".into(),
                     state: CheckState::Warn,
-                    detail: "Directorio actual (.) sin permisos de escritura".into(),
+                    detail,
                 });
-                hints.push("Usa --output-dir <carpeta> con permisos de escritura.".into());
+                hints.push(hint.into());
             }
             (true, false) => {
                 checks.push(CheckEntry {
@@ -489,10 +516,15 @@ impl Doctor {
                 });
             }
             (false, false) => {
+                let detail = if is_custom {
+                    "Sin permisos de escritura en la carpeta de salida ni en carpeta de binarios"
+                } else {
+                    "Sin permisos de escritura en (.) ni en carpeta de binarios"
+                };
                 checks.push(CheckEntry {
                     label: "Escritura".into(),
                     state: CheckState::Warn,
-                    detail: "Sin permisos de escritura en (.) ni en carpeta de binarios".into(),
+                    detail: detail.into(),
                 });
             }
         }
@@ -770,14 +802,22 @@ impl Doctor {
         client: &reqwest::Client,
         progress_tx: Option<&mpsc::Sender<InstallProgress>>,
     ) -> Result<DoctorReport> {
-        let initial = Self::check_all().await?;
+        Self::repair_with_client_for_dir(client, None, progress_tx).await
+    }
+
+    pub async fn repair_with_client_for_dir(
+        client: &reqwest::Client,
+        output_dir: Option<&Path>,
+        progress_tx: Option<&mpsc::Sender<InstallProgress>>,
+    ) -> Result<DoctorReport> {
+        let initial = Self::check_all_for_dir(output_dir).await?;
         if let Some(ref action) = initial.ytdlp_action {
             Self::apply_ytdlp_fix_with_client(client, action, progress_tx).await?;
         }
         if initial.ffmpeg_missing {
             Self::install_ffmpeg_with_client(client, progress_tx).await?;
         }
-        Self::check_all().await
+        Self::check_all_for_dir(output_dir).await
     }
 
     pub fn parse_ffmpeg_version(first_line: &str) -> String {

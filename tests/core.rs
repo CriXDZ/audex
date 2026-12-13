@@ -596,6 +596,33 @@ mod doctor {
             DoctorVerdict::MissingDependencies(1)
         );
     }
+
+    #[test]
+    fn environment_check_uses_explicit_writable_output_dir() {
+        let writable = tempfile::tempdir().expect("tempdir");
+        let report_ok = Doctor::check_environment_for_dir(Some(writable.path()));
+        assert_eq!(report_ok.key, "environment");
+        let write_entry = report_ok
+            .checks
+            .iter()
+            .find(|c| c.label == "Escritura")
+            .expect("entry escritura");
+        assert_eq!(write_entry.state, CheckState::Ok);
+        assert!(write_entry.detail.contains("Carpeta de salida"));
+        assert!(report_ok.hints.is_empty());
+
+        let file_as_dir = writable.path().join("not_a_directory.txt");
+        std::fs::write(&file_as_dir, b"locked").expect("write file");
+        let report_warn = Doctor::check_environment_for_dir(Some(&file_as_dir));
+        let warn_entry = report_warn
+            .checks
+            .iter()
+            .find(|c| c.label == "Escritura")
+            .expect("entry escritura");
+        assert_eq!(warn_entry.state, CheckState::Warn);
+        assert!(warn_entry.detail.contains("Carpeta de salida sin permisos"));
+        assert!(!report_warn.hints.is_empty());
+    }
 }
 
 mod contracts {

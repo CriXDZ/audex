@@ -99,7 +99,7 @@ describe("AboutModal", () => {
 
     const officialIcon = screen.getByRole("img", { name: "Icono oficial de Audex Studio" });
     expect(officialIcon.getAttribute("src")).toBe(audexIconUrl);
-    expect(screen.getByText("v0.4.1")).toBeTruthy();
+    expect(screen.getByText("v0.4.2")).toBeTruthy();
     expect(screen.getByText("Creado por CriXDZ")).toBeTruthy();
     expect(screen.getByText(/Nació como una idea en la universidad/)).toBeTruthy();
     expect(screen.getByText("Apache License 2.0")).toBeTruthy();

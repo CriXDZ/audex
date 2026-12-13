@@ -32,7 +32,10 @@ export function App() {
     exportSettings.destinationReady
   );
   const player = useAudioPlayer(folder.tracks, folder.requestCover);
-  const engineHealth = useEngineHealth();
+  const engineHealth = useEngineHealth(
+    exportSettings.settings.destinationDir,
+    exportSettings.destinationReady
+  );
 
   const openAboutModal = useCallback(() => {
     engineHealth.closeModal();
