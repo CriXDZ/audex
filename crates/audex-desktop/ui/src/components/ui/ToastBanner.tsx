@@ -1,12 +1,20 @@
 import { AnimatePresence, motion } from "motion/react";
-import { HiCheck, HiXMark } from "react-icons/hi2";
+import {
+  PiArrowsClockwiseBold,
+  PiCheckBold,
+  PiDownloadSimpleBold,
+  PiXBold
+} from "react-icons/pi";
+import type { ToastNotification } from "../../hooks/useToast";
 import { buildTrackSubtitle } from "../../lib/format";
 import { SPRING_CONTROL, SPRING_OVERLAY } from "../../lib/motion";
-import type { CompletedTrack } from "../../services/contracts";
 
 interface ToastBannerProps {
-  toast: CompletedTrack | null;
+  toast: ToastNotification | null;
+  audioDownloadActive?: boolean;
   onOpen: (trackId: string) => void;
+  onReviewUpdate: () => void;
+  onRestartUpdate?: () => void;
   onDismiss: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -14,19 +22,56 @@ interface ToastBannerProps {
 
 export function ToastBanner({
   toast,
+  audioDownloadActive = false,
   onOpen,
+  onReviewUpdate,
+  onRestartUpdate,
   onDismiss,
   onPause,
   onResume
 }: ToastBannerProps) {
+  const toastKey = toast
+    ? toast.kind === "track"
+      ? toast.item.trackId
+      : `${toast.kind}-${toast.item.version}`
+    : null;
+
+  const title = toast
+    ? toast.kind === "track"
+      ? toast.item.title
+      : toast.kind === "update"
+        ? "Nueva versión disponible"
+        : "Actualización lista"
+    : "";
+
+  const subtitle = toast
+    ? toast.kind === "track"
+      ? buildTrackSubtitle(toast.item.artist, toast.item.formatLabel, toast.item.sizeBytes)
+      : toast.kind === "update"
+        ? `Versión ${toast.item.version} de Audex Studio`
+        : audioDownloadActive
+          ? "Espera a que termine la descarga de audio"
+          : `Versión ${toast.item.version} lista para reiniciar`
+    : "";
+
+  const actionLabel = toast
+    ? toast.kind === "track"
+      ? "Abrir"
+      : toast.kind === "update"
+        ? "Revisar"
+        : "Reiniciar"
+    : "";
+
+  const actionDisabled = toast?.kind === "updateReady" && audioDownloadActive;
+
   return (
     <AnimatePresence>
       {toast && (
         <motion.aside
-          key={toast.trackId}
+          key={toastKey}
           role="status"
           aria-live="polite"
-          data-testid="result-toast"
+          data-testid={toast.kind === "track" ? "result-toast" : "update-toast"}
           initial={{ opacity: 0, x: 18, y: -6, scale: 0.97 }}
           animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
           exit={{ opacity: 0, x: 18, y: -6, scale: 0.97 }}
@@ -44,31 +89,55 @@ export function ToastBanner({
         >
           <div
             aria-hidden="true"
-            className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#38dc61] to-[#28be4e] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_2px_8px_rgba(48,209,88,0.35)]"
+            className={`inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full text-white ${
+              toast.kind === "track"
+                ? "bg-gradient-to-b from-[#38dc61] to-[#28be4e] shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_2px_8px_rgba(48,209,88,0.35)]"
+                : "bg-gradient-to-b from-[#ff7a45] to-[#f24f13] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(255,90,31,0.28)]"
+            }`}
           >
-            <HiCheck className="h-4 w-4" />
+            {toast.kind === "track" ? (
+              <PiCheckBold className="h-4 w-4" />
+            ) : toast.kind === "update" ? (
+              <PiDownloadSimpleBold className="h-4 w-4" />
+            ) : (
+              <PiArrowsClockwiseBold className="h-4 w-4" />
+            )}
           </div>
 
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <strong className="truncate text-[13px] font-semibold leading-tight text-[var(--text-primary)]">
-              {toast.title}
+              {title}
             </strong>
-            <span className="tabular-mono truncate text-[11.5px] leading-snug text-[var(--text-secondary)]">
-              {buildTrackSubtitle(toast.artist, toast.formatLabel, toast.sizeBytes)}
+            <span className="truncate text-[11.5px] leading-snug text-[var(--text-secondary)]">
+              {subtitle}
             </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
             <motion.button
               type="button"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.95 }}
+              disabled={actionDisabled}
+              title={
+                actionDisabled
+                  ? "Espera a que termine la descarga de audio para reiniciar."
+                  : undefined
+              }
+              whileHover={actionDisabled ? undefined : { scale: 1.03 }}
+              whileTap={actionDisabled ? undefined : { scale: 0.95 }}
               transition={SPRING_CONTROL}
-              onClick={() => onOpen(toast.trackId)}
+              onClick={() => {
+                if (toast.kind === "track") {
+                  onOpen(toast.item.trackId);
+                } else if (toast.kind === "update") {
+                  onReviewUpdate();
+                } else if (!actionDisabled) {
+                  onRestartUpdate?.();
+                }
+              }}
               style={{ boxShadow: "var(--shadow-card)" }}
-              className="inline-flex h-[26px] items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-active)] px-3 text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-card-hover)]"
+              className="inline-flex h-[26px] items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-active)] px-3 text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-card-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5a1f] disabled:opacity-45"
             >
-              Abrir
+              {actionLabel}
             </motion.button>
             <motion.button
               type="button"
@@ -77,9 +146,9 @@ export function ToastBanner({
               whileTap={{ scale: 0.92 }}
               transition={SPRING_CONTROL}
               onClick={onDismiss}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-tertiary)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-primary)]"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-tertiary)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5a1f]"
             >
-              <HiXMark className="h-3.5 w-3.5" />
+              <PiXBold className="h-3.5 w-3.5" />
             </motion.button>
           </div>
         </motion.aside>

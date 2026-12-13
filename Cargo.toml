@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 authors = ["CriXDZ", "Audex Contributors"]
 license = "Apache-2.0"
@@ -56,4 +56,6 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-build = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
 trash = "5"

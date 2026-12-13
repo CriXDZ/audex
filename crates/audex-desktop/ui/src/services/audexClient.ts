@@ -3,7 +3,7 @@ import { desktopDir, downloadDir } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import type {
   ConversionRequestDto,
   DoctorReportDto,
@@ -100,6 +100,10 @@ export const audexClient = {
     } catch (err) {
       throw mapError(err);
     }
+  },
+
+  async openRepository(): Promise<void> {
+    await openUrl("https://github.com/CriXDZ/audex");
   },
 
   async revealTrack(trackId: string, fallbackDir: string): Promise<void> {

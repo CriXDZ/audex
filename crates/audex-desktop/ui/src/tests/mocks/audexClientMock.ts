@@ -75,6 +75,7 @@ export function createMockAudexClient() {
     pickDestinationFolder: vi.fn().mockResolvedValue(null),
     openFolder: vi.fn().mockResolvedValue(undefined),
     revealTrack: vi.fn().mockResolvedValue(undefined),
+    openRepository: vi.fn().mockResolvedValue(undefined),
     inspectSource: vi.fn().mockResolvedValue(SAMPLE_INSPECTED),
     isDirectCopyAvailable: vi.fn().mockResolvedValue(false),
     startExport: vi.fn().mockResolvedValue({

@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { PiGearSixBold, PiMoonStarsBold, PiSunBold } from "react-icons/pi";
+import audexIconUrl from "../../assets/audex-icon.png";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import type { ThemeMode } from "../../hooks/useTheme";
 import { SPRING_CONTROL } from "../../lib/motion";
@@ -17,6 +18,7 @@ interface TitlebarProps {
   windowActions: WindowStateActions | null;
   onSelectTab: (tab: ActiveTab) => void;
   onOpenHealthModal: () => void;
+  onOpenAboutModal: () => void;
 }
 
 const DOT_COLOR: Record<HealthSeverity | "checking", string> = {
@@ -39,7 +41,8 @@ export function Titlebar({
   healthTooltip,
   windowActions,
   onSelectTab,
-  onOpenHealthModal
+  onOpenHealthModal,
+  onOpenAboutModal
 }: TitlebarProps) {
   const themeLabel = theme === "dark" ? "Activar modo claro" : "Activar modo oscuro";
 
@@ -48,33 +51,25 @@ export function Titlebar({
       data-tauri-drag-region=""
       className="glass-surface relative z-20 grid h-[46px] grid-cols-[1fr_auto_1fr] items-center border-b border-[var(--border-hairline)] bg-[var(--surface-titlebar)] pr-2.5 pl-4 backdrop-blur-xl backdrop-saturate-140 transition-colors duration-200"
     >
-      <div
-        data-tauri-drag-region=""
-        className="flex min-w-0 items-center gap-2.5 justify-self-start text-[var(--text-primary)]"
+      <motion.button
+        type="button"
+        title="Acerca de Audex Studio"
+        aria-label="Acerca de Audex Studio"
+        onClick={onOpenAboutModal}
+        whileTap={{ scale: 0.97 }}
+        transition={SPRING_CONTROL}
+        className="-ml-2 flex min-w-0 items-center gap-2.5 justify-self-start rounded-lg px-2 py-1 text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-card-hover)]"
       >
-        <svg
-          className="pointer-events-none h-5 w-5 shrink-0"
-          viewBox="0 0 28 28"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path d="M14 4L5.5 23h4.1l1.7-4.1h5.4l1.7 4.1h4.1L14 4z" fill="currentColor" />
-          <rect
-            x="12.1"
-            y="11"
-            width="3.8"
-            height="4.8"
-            rx="1"
-            style={{ fill: "var(--surface-cutout)" }}
-          />
-          <rect x="9.5" y="19.6" width="2.2" height="3.4" rx="0.8" fill="#FF5A1F" />
-          <rect x="12.9" y="17.8" width="2.2" height="5.2" rx="0.8" fill="#FF5A1F" />
-          <rect x="16.3" y="19.6" width="2.2" height="3.4" rx="0.8" fill="#FF5A1F" />
-        </svg>
+        <img
+          src={audexIconUrl}
+          alt=""
+          draggable={false}
+          className="pointer-events-none h-6 w-6 shrink-0 select-none"
+        />
         <span className="pointer-events-none whitespace-nowrap text-[13px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
           Audex Studio
         </span>
-      </div>
+      </motion.button>
 
       <SegmentedControl
         layoutGroupId="titlebar-tabs"

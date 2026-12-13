@@ -1,8 +1,9 @@
 import { MotionConfig } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ToastBanner } from "./components/ui/ToastBanner";
 import { Inspector } from "./features/inspector/Inspector";
 import { Stage } from "./features/stage/Stage";
+import { AboutModal } from "./features/titlebar/AboutModal";
 import { EngineStatusModal } from "./features/titlebar/EngineStatusModal";
 import { Titlebar } from "./features/titlebar/Titlebar";
 import { useAudioPlayer } from "./hooks/useAudioPlayer";
@@ -12,13 +13,17 @@ import { useEngineHealth } from "./hooks/useEngineHealth";
 import { useExportSettings } from "./hooks/useExportSettings";
 import { useTheme } from "./hooks/useTheme";
 import { useToast } from "./hooks/useToast";
+import { useUpdater } from "./hooks/useUpdater";
 import { audexClient } from "./services/audexClient";
 import type { CompletedTrack } from "./services/contracts";
+import type { AvailableUpdate } from "./services/updater";
 
 export function App() {
   const [ambientCoverSrc, setAmbientCoverSrc] = useState<string | null>(null);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const isAboutOpenRef = useRef(false);
+  isAboutOpenRef.current = isAboutOpen;
   const windowActions = useMemo(() => audexClient.getWindowActions(), []);
-
   const toastApi = useToast();
   const { theme, toggleTheme } = useTheme();
   const exportSettings = useExportSettings();
@@ -28,6 +33,12 @@ export function App() {
   );
   const player = useAudioPlayer(folder.tracks, folder.requestCover);
   const engineHealth = useEngineHealth();
+
+  const openAboutModal = useCallback(() => {
+    engineHealth.closeModal();
+    setIsAboutOpen(true);
+  }, [engineHealth]);
+  const closeAboutModal = useCallback(() => setIsAboutOpen(false), []);
 
   const handleDownloadCompleted = useCallback(
     async (completed: CompletedTrack) => {
@@ -43,6 +54,35 @@ export function App() {
     onCompleted: handleDownloadCompleted
   });
 
+  const handleUpdateAvailable = useCallback(
+    (update: AvailableUpdate) => {
+      toastApi.showUpdate(update);
+    },
+    [toastApi]
+  );
+  const handleUpdateReady = useCallback(
+    (update: AvailableUpdate) => {
+      if (!isAboutOpenRef.current) {
+        toastApi.showUpdateReady(update);
+      }
+    },
+    [toastApi]
+  );
+  const updater = useUpdater({
+    audioDownloadActive: session.isRunning,
+    onUpdateAvailable: handleUpdateAvailable,
+    onUpdateReady: handleUpdateReady
+  });
+  const handleReviewUpdate = useCallback(() => {
+    toastApi.dismiss();
+    openAboutModal();
+  }, [openAboutModal, toastApi]);
+  const handleRestartUpdate = useCallback(() => {
+    if (session.isRunning) return;
+    toastApi.dismiss();
+    void updater.restartWithUpdate();
+  }, [session.isRunning, toastApi, updater]);
+
   useEffect(() => {
     if (!session.inspectedTrack) {
       setAmbientCoverSrc(null);
@@ -51,13 +91,13 @@ export function App() {
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !engineHealth.isOpen && toastApi.toast) {
+      if (e.key === "Escape" && !engineHealth.isOpen && !isAboutOpen && toastApi.toast) {
         toastApi.dismiss();
       }
     };
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
-  }, [engineHealth.isOpen, toastApi]);
+  }, [engineHealth.isOpen, isAboutOpen, toastApi]);
 
   const handleToggleQueueTab = useCallback(() => {
     if (session.isRunning) return;
@@ -90,7 +130,11 @@ export function App() {
           }
           windowActions={windowActions}
           onSelectTab={session.switchTab}
-          onOpenHealthModal={engineHealth.openModal}
+          onOpenHealthModal={() => {
+            closeAboutModal();
+            void engineHealth.openModal();
+          }}
+          onOpenAboutModal={openAboutModal}
         />
 
         <div className="relative grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(370px,32vw,400px)] overflow-hidden">
@@ -190,10 +234,20 @@ export function App() {
 
         <ToastBanner
           toast={toastApi.toast}
+          audioDownloadActive={session.isRunning}
           onOpen={(trackId) => void folder.revealTrack(trackId)}
+          onReviewUpdate={handleReviewUpdate}
+          onRestartUpdate={handleRestartUpdate}
           onDismiss={toastApi.dismiss}
           onPause={toastApi.pause}
           onResume={toastApi.resume}
+        />
+
+        <AboutModal
+          open={isAboutOpen}
+          onClose={closeAboutModal}
+          updater={updater}
+          audioDownloadActive={session.isRunning}
         />
 
         <EngineStatusModal

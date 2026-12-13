@@ -1,4 +1,5 @@
 import { motion } from "motion/react";
+import audexIconUrl from "../../assets/audex-icon.png";
 import { SPRING_STAGE } from "../../lib/motion";
 
 interface WelcomeStateProps {
@@ -31,25 +32,12 @@ export function WelcomeState({ isDraggingFile }: WelcomeStateProps) {
         }`}
       />
 
-      <svg
-        className="relative z-1 mb-3.5 h-[52px] w-[52px] text-[var(--text-primary)] opacity-42"
-        viewBox="0 0 28 28"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path d="M14 4L5.5 23h4.1l1.7-4.1h5.4l1.7 4.1h4.1L14 4z" fill="currentColor" />
-        <rect
-          x="12.1"
-          y="11"
-          width="3.8"
-          height="4.8"
-          rx="1"
-          style={{ fill: "var(--surface-cutout)" }}
-        />
-        <rect x="9.5" y="19.6" width="2.2" height="3.4" rx="0.8" fill="#FF5A1F" />
-        <rect x="12.9" y="17.8" width="2.2" height="5.2" rx="0.8" fill="#FF5A1F" />
-        <rect x="16.3" y="19.6" width="2.2" height="3.4" rx="0.8" fill="#FF5A1F" />
-      </svg>
+      <img
+        src={audexIconUrl}
+        alt=""
+        draggable={false}
+        className="relative z-1 mb-3 h-16 w-16 select-none object-contain"
+      />
 
       <div
         aria-hidden="true"

@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CompletedTrack } from "../services/contracts";
+import type { AvailableUpdate } from "../services/updater";
 
 const TOAST_DURATION_MS = 3500;
+const UPDATE_TOAST_DURATION_MS = 6000;
+
+export type ToastNotification =
+  | { kind: "track"; item: CompletedTrack }
+  | { kind: "update"; item: AvailableUpdate }
+  | { kind: "updateReady"; item: AvailableUpdate };
 
 export function useToast() {
-  const [toast, setToast] = useState<CompletedTrack | null>(null);
+  const [toast, setToast] = useState<ToastNotification | null>(null);
   const timerRef = useRef<number | undefined>(undefined);
   const remainingRef = useRef<number>(TOAST_DURATION_MS);
   const startedAtRef = useRef<number>(0);
@@ -35,15 +42,36 @@ export function useToast() {
     }, remainingRef.current);
   }, [clearTimer]);
 
-  const show = useCallback(
-    (item: CompletedTrack) => {
+  const present = useCallback(
+    (item: ToastNotification, duration: number) => {
       hasToastRef.current = true;
       pausedRef.current = false;
-      remainingRef.current = TOAST_DURATION_MS;
+      remainingRef.current = duration;
       setToast(item);
       scheduleRemaining();
     },
     [scheduleRemaining]
+  );
+
+  const show = useCallback(
+    (item: CompletedTrack) => {
+      present({ kind: "track", item }, TOAST_DURATION_MS);
+    },
+    [present]
+  );
+
+  const showUpdate = useCallback(
+    (item: AvailableUpdate) => {
+      present({ kind: "update", item }, UPDATE_TOAST_DURATION_MS);
+    },
+    [present]
+  );
+
+  const showUpdateReady = useCallback(
+    (item: AvailableUpdate) => {
+      present({ kind: "updateReady", item }, UPDATE_TOAST_DURATION_MS);
+    },
+    [present]
   );
 
   const pause = useCallback(() => {
@@ -76,5 +104,5 @@ export function useToast() {
     };
   }, [pause, resume]);
 
-  return { toast, show, dismiss, pause, resume };
+  return { toast, show, showUpdate, showUpdateReady, dismiss, pause, resume };
 }
