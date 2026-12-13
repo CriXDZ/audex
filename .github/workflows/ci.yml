@@ -1,0 +1,143 @@
+name: Audex CI/CD Quality Gate
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  check-and-lint:
+    name: Format, Clippy, TypeScript and Layer Isolation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri Linux System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: crates/audex-desktop/ui/package-lock.json
+
+      - name: Build Desktop Frontend (TypeScript + Lint + Knip + Vitest + Vite)
+        working-directory: crates/audex-desktop/ui
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run lint
+          npm run knip
+          npm test
+          npm run build
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust Cargo Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "lint"
+
+      - name: Rustfmt Check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy Linter Check
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Verify Crate Layer Isolation
+        run: |
+          set -e
+          if cargo tree -p audex-core | grep -E '^\s*.*(clap|cliclack|indicatif|tauri)\b'; then
+            echo "audex-core violates layer isolation"
+            exit 1
+          fi
+          if cargo tree -p audex | grep -E '^\s*.*tauri\b'; then
+            echo "audex-cli violates layer isolation"
+            exit 1
+          fi
+          if cargo tree -p audex-desktop | grep -E '^\s*.*(clap|cliclack|indicatif)\b'; then
+            echo "audex-desktop violates layer isolation"
+            exit 1
+          fi
+
+  test-core-and-cli:
+    name: Core & CLI Suite (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cargo Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "core-cli"
+
+      - name: Run Core and CLI Tests
+        run: cargo test -p audex-core -p audex --verbose
+
+      - name: Build CLI Release Binary
+        run: cargo build -p audex --release
+
+  test-desktop:
+    name: Desktop Suite (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri Linux System Dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential pkg-config curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: crates/audex-desktop/ui/package-lock.json
+
+      - name: Build Desktop Frontend (TypeScript + Tests + Vite)
+        working-directory: crates/audex-desktop/ui
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test
+          npm run build
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cargo Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "desktop"
+
+      - name: Run Desktop Tests
+        run: cargo test -p audex-desktop --verbose
+
+      - name: Build Desktop Release Binary
+        run: cargo build -p audex-desktop --release

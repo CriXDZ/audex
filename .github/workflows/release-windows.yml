@@ -1,0 +1,62 @@
+name: Audex Studio Windows Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Firmar y publicar Audex Studio para Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify release version
+        shell: pwsh
+        run: |
+          $tagVersion = ${env:GITHUB_REF_NAME}.TrimStart("v")
+          $config = Get-Content -Path "crates/audex-desktop/tauri.conf.json" -Raw | ConvertFrom-Json
+          if ($config.version -ne $tagVersion) {
+            throw "La version del tag ($tagVersion) no coincide con tauri.conf.json ($($config.version))."
+          }
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: crates/audex-desktop/ui/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: crates/audex-desktop/ui
+        run: npm ci
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cargo Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "windows-release"
+
+      - name: Build, sign and publish release
+        uses: tauri-apps/tauri-action@v1
+        with:
+          projectPath: crates/audex-desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: Audex Studio v__VERSION__
+          releaseBody: Instaladores de Audex Studio y artefactos para actualizaciones automáticas.
+          releaseDraft: false
+          prerelease: false
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: false
+          args: --bundles msi,nsis
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
