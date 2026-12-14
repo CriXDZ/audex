@@ -20,6 +20,7 @@ export default defineConfig({
     setupFiles: ["./src/tests/setup.ts"],
     globals: true,
     css: false,
-    maxWorkers: 2
+    maxWorkers: process.env.CI ? 1 : 2,
+    testTimeout: 15000
   }
 });

@@ -43,7 +43,8 @@ describe("Relevo StageDock, progreso limpio sin MiB/s y Toast macOS", () => {
     expect(await screen.findByTestId("mini-player")).toBeInTheDocument();
 
     const input = screen.getByPlaceholderText(/Pega un enlace/i);
-    await user.type(input, "https://example.com/media/audio-sample");
+    await user.click(input);
+    await user.paste("https://example.com/media/audio-sample");
     await user.click(screen.getByRole("button", { name: /Descargar OPUS/i }));
 
     expect(await screen.findByTestId("progress-dock")).toBeInTheDocument();
