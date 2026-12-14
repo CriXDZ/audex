@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PiPauseFill, PiPlayFill, PiTrashBold } from "react-icons/pi";
 import { ConfirmPopover } from "../../components/ui/ConfirmPopover";
 import { buildTrackSubtitle } from "../../lib/format";
@@ -30,6 +30,13 @@ export function DownloadRow({
 }: DownloadRowProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isCurrent && typeof rowRef.current?.scrollIntoView === "function") {
+      rowRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [isCurrent]);
 
   const rowPlaying = isCurrent && isPlaying;
   const playLabel = rowPlaying ? "Pausar" : "Reproducir";
@@ -46,8 +53,14 @@ export function DownloadRow({
 
   return (
     <div
+      ref={rowRef}
       role="listitem"
-      className="flex items-center gap-[13px] px-3.5 py-2.5 transition-colors duration-150 hover:bg-[var(--surface-card-hover)]"
+      data-active={isCurrent ? "true" : "false"}
+      className={`flex items-center gap-[13px] px-3.5 py-2.5 transition-colors duration-150 ${
+        isCurrent
+          ? "bg-[var(--surface-card-active)]"
+          : "hover:bg-[var(--surface-card-hover)]"
+      }`}
     >
       <LazyCover
         trackId={track.id}

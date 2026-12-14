@@ -1,9 +1,11 @@
 import { motion } from "motion/react";
+import type { RefObject } from "react";
 import { HiFolder, HiLink } from "react-icons/hi2";
 import { SPRING_CONTROL } from "../../lib/motion";
 import type { SourceKind } from "../../services/contracts";
 
 interface SourceInputProps {
+  inputRef?: RefObject<HTMLInputElement | null>;
   sourceKind: SourceKind;
   value: string;
   disabled: boolean;
@@ -15,6 +17,7 @@ interface SourceInputProps {
 }
 
 export function SourceInput({
+  inputRef,
   sourceKind,
   value,
   disabled,
@@ -61,6 +64,7 @@ export function SourceInput({
         </span>
 
         <input
+          ref={inputRef}
           type="text"
           value={value}
           disabled={disabled}

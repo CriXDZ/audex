@@ -111,6 +111,18 @@ export function ToastBanner({
             <span className="truncate text-[11.5px] leading-snug text-[var(--text-secondary)]">
               {subtitle}
             </span>
+            {toast.kind === "track" && toast.item.qualityNote && (
+              <span
+                data-testid="toast-quality-note"
+                className={`truncate text-[10.5px] font-medium leading-tight ${
+                  toast.item.qualityNote.tone === "warn"
+                    ? "text-[var(--status-warn-fg)]"
+                    : "text-[var(--status-ready-fg)]"
+                }`}
+              >
+                {toast.item.qualityNote.label}
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">

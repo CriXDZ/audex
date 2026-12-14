@@ -25,7 +25,7 @@ export function ProgressDock({ progress, cancelling, onCancel }: ProgressDockPro
       className="glass-surface flex min-h-[72px] flex-col justify-center rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-dock)] px-[18px] py-4 backdrop-blur-xl backdrop-saturate-140"
     >
       <div className="mb-2.5 flex items-center justify-between gap-3 text-[13px] font-medium text-[var(--text-primary)]">
-        <span>{progress.stageLabel}</span>
+        <span>{cancelling ? "Cancelando…" : progress.stageLabel}</span>
         <div className="flex shrink-0 items-center gap-2">
           {hasPercent && (
             <span className="tabular-mono text-[12px] font-semibold text-[var(--text-primary)]">
@@ -60,7 +60,7 @@ export function ProgressDock({ progress, cancelling, onCancel }: ProgressDockPro
           onClick={onCancel}
           className="h-7 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] px-[11px] text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
         >
-          {cancelling ? "Cancelando..." : "Cancelar"}
+          {cancelling ? "Cancelando…" : "Cancelar"}
         </motion.button>
       </div>
     </motion.div>

@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
+import type { RefObject } from "react";
 import { SPRING_STAGE } from "../../lib/motion";
 import type {
   ActiveTab,
@@ -16,6 +17,8 @@ import { TrackPreview } from "./TrackPreview";
 import { WelcomeState } from "./WelcomeState";
 
 interface StageProps {
+  sourceInputRef?: RefObject<HTMLInputElement | null>;
+  downloadsSearchRef?: RefObject<HTMLInputElement | null>;
   activeTab: ActiveTab;
   sourceKind: SourceKind;
   inputValue: string;
@@ -44,6 +47,7 @@ interface StageProps {
   onResolvedCover: (url: string | null) => void;
   onCancelJob: () => void;
   onDismissError: () => void;
+  onPickDestination?: () => void;
   onTogglePlay: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -78,6 +82,7 @@ export function Stage(props: StageProps) {
               className="flex h-full min-h-0 w-full flex-col overflow-hidden"
             >
               <DownloadsView
+                searchInputRef={props.downloadsSearchRef}
                 destinationDir={props.destinationDir}
                 tracks={props.folderTracks}
                 currentTrackId={props.currentTrack?.id ?? null}
@@ -99,6 +104,7 @@ export function Stage(props: StageProps) {
               className="flex h-full min-h-0 w-full flex-col gap-[18px] overflow-hidden"
             >
               <SourceInput
+                inputRef={props.sourceInputRef}
                 sourceKind={props.sourceKind}
                 value={props.inputValue}
                 disabled={props.isRunning}
@@ -145,6 +151,7 @@ export function Stage(props: StageProps) {
         isMuted={props.isMuted}
         onCancelJob={props.onCancelJob}
         onDismissError={props.onDismissError}
+        onPickDestination={props.onPickDestination}
         onTogglePlay={props.onTogglePlay}
         onPrevious={props.onPrevious}
         onNext={props.onNext}

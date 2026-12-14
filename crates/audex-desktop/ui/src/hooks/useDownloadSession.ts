@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { stripOuterQuotes, validateSourceInput } from "../lib/inputClassifier";
 import { audexClient } from "../services/audexClient";
 import type {
   ActiveTab,
@@ -93,18 +94,14 @@ export function useDownloadSession(
 
   const inspectWith = useCallback(async (kind: SourceKind, rawValue: string) => {
     if (activeJobIdRef.current !== null) return;
-    const trimmed = rawValue.trim();
-    if (!trimmed) {
-      setError({
-        headline: "No se pudo completar",
-        summary: "Pega un enlace o selecciona un archivo primero.",
-        remediation: null,
-        retryable: false
-      });
+    const validationError = validateSourceInput(kind, rawValue);
+    if (validationError) {
+      setError(validationError);
       return;
     }
+    const normalized = stripOuterQuotes(rawValue);
 
-    const requestKey = `${kind}:${trimmed}`;
+    const requestKey = `${kind}:${normalized}`;
     if (inspectingKeyRef.current === requestKey) {
       return;
     }
@@ -114,13 +111,13 @@ export function useDownloadSession(
     setError(null);
     setIsInspecting(true);
     try {
-      const track = await audexClient.inspectSource(kind, trimmed);
+      const track = await audexClient.inspectSource(kind, normalized);
       const latest = latestInputRef.current;
       if (
         !mountedRef.current ||
         seq !== probeSeqRef.current ||
         latest.sourceKind !== kind ||
-        latest.inputValue.trim() !== trimmed
+        stripOuterQuotes(latest.inputValue) !== normalized
       ) {
         return;
       }
@@ -197,16 +194,12 @@ export function useDownloadSession(
 
   const start = useCallback(async () => {
     if (activeJobIdRef.current !== null) return;
-    const trimmed = inputValue.trim();
-    if (!trimmed) {
-      setError({
-        headline: "No se pudo completar",
-        summary: "Indica un enlace web o archivo local para comenzar.",
-        remediation: null,
-        retryable: false
-      });
+    const validationError = validateSourceInput(sourceKind, inputValue);
+    if (validationError) {
+      setError(validationError);
       return;
     }
+    const normalized = stripOuterQuotes(inputValue);
 
     const jobId = crypto.randomUUID();
     activeJobIdRef.current = jobId;
@@ -219,7 +212,7 @@ export function useDownloadSession(
       const completed = await audexClient.startExport(
         jobId,
         sourceKind,
-        trimmed,
+        normalized,
         settings,
         (nextProgress) => {
           if (mountedRef.current) setProgress(nextProgress);

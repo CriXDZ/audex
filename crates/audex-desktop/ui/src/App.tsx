@@ -23,6 +23,8 @@ export function App() {
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const isAboutOpenRef = useRef(false);
   isAboutOpenRef.current = isAboutOpen;
+  const sourceInputRef = useRef<HTMLInputElement | null>(null);
+  const downloadsSearchRef = useRef<HTMLInputElement | null>(null);
   const windowActions = useMemo(() => audexClient.getWindowActions(), []);
   const toastApi = useToast();
   const { theme, toggleTheme } = useTheme();
@@ -93,14 +95,63 @@ export function App() {
   }, [session.inspectedTrack]);
 
   useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
+    const isInteractiveElement = (el: Element | null): boolean => {
+      if (!el) return false;
+      const tag = el.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A") {
+        return true;
+      }
+      return el instanceof HTMLElement && el.isContentEditable;
+    };
+
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !engineHealth.isOpen && !isAboutOpen && toastApi.toast) {
         toastApi.dismiss();
+        return;
+      }
+
+      if (engineHealth.isOpen || isAboutOpen) return;
+
+      const mod = e.ctrlKey || e.metaKey;
+      const lowerKey = e.key.toLowerCase();
+
+      if (mod && (lowerKey === "l" || lowerKey === "k")) {
+        e.preventDefault();
+        if (session.activeTab === "downloads") {
+          downloadsSearchRef.current?.focus();
+          downloadsSearchRef.current?.select();
+        } else {
+          if (session.activeTab === "localFile" && !session.isRunning) {
+            session.switchTab("url");
+          }
+          requestAnimationFrame(() => {
+            sourceInputRef.current?.focus();
+            sourceInputRef.current?.select();
+          });
+        }
+        return;
+      }
+
+      if (mod && lowerKey === "o") {
+        if (session.activeTab === "localFile" && !session.isRunning) {
+          e.preventDefault();
+          void session.pickLocalFile();
+        }
+        return;
+      }
+
+      if ((e.code === "Space" || e.key === " ") && !mod && !e.altKey) {
+        if (isInteractiveElement(document.activeElement)) return;
+        if (!session.isRunning && player.currentTrack) {
+          e.preventDefault();
+          player.togglePlay();
+        }
       }
     };
-    window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
-  }, [engineHealth.isOpen, isAboutOpen, toastApi]);
+
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+  }, [engineHealth.isOpen, isAboutOpen, player, session, toastApi]);
 
   const handleToggleQueueTab = useCallback(() => {
     if (session.isRunning) return;
@@ -162,6 +213,8 @@ export function App() {
           </div>
 
           <Stage
+            sourceInputRef={sourceInputRef}
+            downloadsSearchRef={downloadsSearchRef}
             activeTab={session.activeTab}
             sourceKind={session.sourceKind}
             inputValue={session.inputValue}
@@ -199,6 +252,7 @@ export function App() {
             onResolvedCover={setAmbientCoverSrc}
             onCancelJob={() => void session.cancel()}
             onDismissError={session.dismissError}
+            onPickDestination={() => void exportSettings.chooseDestination()}
             onTogglePlay={player.togglePlay}
             onPrevious={player.previous}
             onNext={player.next}

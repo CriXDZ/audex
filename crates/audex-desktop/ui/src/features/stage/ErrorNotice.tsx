@@ -6,9 +6,10 @@ import type { UserFacingError } from "../../services/contracts";
 interface ErrorNoticeProps {
   error: UserFacingError;
   onDismiss: () => void;
+  onPickDestination?: () => void;
 }
 
-export function ErrorNotice({ error, onDismiss }: ErrorNoticeProps) {
+export function ErrorNotice({ error, onDismiss, onPickDestination }: ErrorNoticeProps) {
   return (
     <motion.div
       key="error-notice"
@@ -51,6 +52,24 @@ export function ErrorNotice({ error, onDismiss }: ErrorNoticeProps) {
         <p className="selectable-text mt-1.5 mb-0 text-[12.5px] text-[var(--text-secondary)]">
           {error.remediation}
         </p>
+      )}
+      {error.action === "pickDestination" && onPickDestination && (
+        <div className="mt-3 flex items-center">
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.015 }}
+            whileTap={{ scale: 0.96 }}
+            transition={SPRING_CONTROL}
+            onClick={() => {
+              onDismiss();
+              onPickDestination();
+            }}
+            style={{ boxShadow: "var(--shadow-card)" }}
+            className="inline-flex h-7 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card-active)] px-3 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-card-hover)]"
+          >
+            Cambiar carpeta
+          </motion.button>
+        </div>
       )}
     </motion.div>
   );

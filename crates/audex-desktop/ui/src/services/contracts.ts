@@ -51,6 +51,11 @@ export interface JobProgress {
   percent: number | null;
 }
 
+export interface QualityNote {
+  label: string;
+  tone: "ok" | "warn";
+}
+
 export interface CompletedTrack {
   trackId: string;
   title: string;
@@ -58,6 +63,7 @@ export interface CompletedTrack {
   formatLabel: string;
   sizeBytes: number;
   coverUrl: string | null;
+  qualityNote?: QualityNote | null;
 }
 
 export interface UserFacingError {
@@ -65,6 +71,7 @@ export interface UserFacingError {
   summary: string;
   remediation: string | null;
   retryable: boolean;
+  action?: "pickDestination";
 }
 
 export type HealthSeverity = "ready" | "attention" | "missing";

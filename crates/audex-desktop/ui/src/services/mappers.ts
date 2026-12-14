@@ -21,6 +21,7 @@ import type {
   HealthSeverity,
   InspectedTrack,
   JobProgress,
+  QualityNote,
   RepairUpdate,
   SourceKind,
   SystemHealth,
@@ -187,6 +188,26 @@ export function mapPipelineOutput(
     out.metadata.cover_candidates[0] ??
     null;
 
+  let qualityNote: QualityNote | null = null;
+  if (out.quality_report) {
+    if (out.quality_report.has_clipping) {
+      qualityNote = {
+        label: "Calidad revisada: saturación leve detectada",
+        tone: "warn"
+      };
+    } else if (out.quality_report.low_dynamic_range) {
+      qualityNote = {
+        label: "Calidad revisada: rango dinámico reducido",
+        tone: "warn"
+      };
+    } else {
+      qualityNote = {
+        label: "Calidad revisada: audio limpio y equilibrado",
+        tone: "ok"
+      };
+    }
+  }
+
   return {
     trackId: out.output_path,
     title: out.metadata.title?.trim() || filename.replace(/\.[^/.]+$/, ""),
@@ -196,7 +217,8 @@ export function mapPipelineOutput(
     coverUrl:
       coverUrl && (coverUrl.startsWith("https://") || coverUrl.startsWith("http://"))
         ? coverUrl
-        : null
+        : null,
+    qualityNote
   };
 }
 
@@ -314,6 +336,17 @@ function humanizeUnknownMessage(rawText: string): {
   };
 }
 
+const DESTINATION_PERMISSION_PATTERN =
+  /permiso|permission denied|acceso denegado|carpeta de salida|no tienes permisos|solo lectura|read-only|carpeta elegida/i;
+
+function resolveErrorAction(
+  summary: string,
+  remediation: string | null
+): UserFacingError["action"] {
+  const combined = `${summary} ${remediation ?? ""}`;
+  return DESTINATION_PERMISSION_PATTERN.test(combined) ? "pickDestination" : undefined;
+}
+
 export function mapError(err: unknown): UserFacingError {
   if (err && typeof err === "object" && "summary" in err) {
     const dto = err as AudexErrorDto;
@@ -331,7 +364,13 @@ export function mapError(err: unknown): UserFacingError {
         cleanRem && rawRemediation && !containsTechnicalJargon(rawRemediation)
           ? cleanRem
           : byKind.remediation;
-      return { headline, summary, remediation, retryable: Boolean(dto.retryable) };
+      return {
+        headline,
+        summary,
+        remediation,
+        retryable: Boolean(dto.retryable),
+        action: resolveErrorAction(summary, remediation)
+      };
     }
 
     const fallback = humanizeUnknownMessage(rawSummary);
@@ -344,7 +383,8 @@ export function mapError(err: unknown): UserFacingError {
       headline,
       summary: fallback.summary,
       remediation,
-      retryable: Boolean(dto.retryable)
+      retryable: Boolean(dto.retryable),
+      action: resolveErrorAction(fallback.summary, remediation)
     };
   }
 
@@ -355,7 +395,8 @@ export function mapError(err: unknown): UserFacingError {
     headline: "No se pudo completar",
     summary: humanized.summary,
     remediation: humanized.remediation,
-    retryable: false
+    retryable: false,
+    action: resolveErrorAction(humanized.summary, humanized.remediation)
   };
 }
 

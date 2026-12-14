@@ -20,6 +20,7 @@ interface StageDockProps {
   isMuted: boolean;
   onCancelJob: () => void;
   onDismissError: () => void;
+  onPickDestination?: () => void;
   onTogglePlay: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -46,6 +47,7 @@ export function StageDock({
   isMuted,
   onCancelJob,
   onDismissError,
+  onPickDestination,
   onTogglePlay,
   onPrevious,
   onNext,
@@ -81,6 +83,7 @@ export function StageDock({
             key="error-notice"
             error={error}
             onDismiss={onDismissError}
+            onPickDestination={onPickDestination}
           />
         )}
 

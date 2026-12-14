@@ -36,8 +36,9 @@ import {
   toAudioQualityDto,
   toLoudnessProfileDto
 } from "./mappers";
+import { BoundedMetadataCache } from "./metadataCache";
 
-const rawMetadataCache = new Map<string, TrackMetadataDto>();
+const rawMetadataCache = new BoundedMetadataCache<TrackMetadataDto>(30);
 
 function toInputDto(kind: SourceKind, rawValue: string): InputSourceDto {
   return kind === "url"
@@ -207,6 +208,9 @@ export const audexClient = {
       });
       return mapPipelineOutput(output, settings.format);
     } catch (err) {
+      if (kind === "url") {
+        rawMetadataCache.delete(key);
+      }
       throw mapError(err);
     }
   },
