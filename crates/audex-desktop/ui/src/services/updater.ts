@@ -50,6 +50,25 @@ const NO_RELEASE_ERROR_PATTERN =
 const INTEGRITY_ERROR_PATTERN =
   /\b(signature|minisign|verify|verification|checksum|corrupt|invalid archive)\b/i;
 
+const TECHNICAL_NOTES_PATTERN =
+  /(?:artefactos|instaladores de audex studio|actualizaciones automáticas|latest\.json|minisign|checksum|sha256|\b(?:msi|nsis|wix)\b|^(?:feat|fix|chore|refactor|docs|style|ci|build|test)(?:\([^)]+\))?:|\b[0-9a-f]{7,40}\b)/i;
+
+export function sanitizeUpdateNotes(rawNotes: string | null | undefined): string | null {
+  const trimmed = rawNotes?.trim() ?? "";
+  if (!trimmed) return null;
+
+  const cleanLines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !TECHNICAL_NOTES_PATTERN.test(line));
+
+  if (cleanLines.length === 0) {
+    return null;
+  }
+
+  return cleanLines.join("\n");
+}
+
 function isRunningInTauri(): boolean {
   const candidate: unknown = isTauri;
   if (typeof candidate === "function") {
@@ -138,7 +157,7 @@ export async function checkForAppUpdate(): Promise<AudexUpdate | null> {
   }
   if (!update) return null;
 
-  const notes = update.body?.trim() || null;
+  const notes = sanitizeUpdateNotes(update.body);
   return {
     version: update.version,
     notes,

@@ -14,6 +14,7 @@ import type { UpdaterController } from "../../hooks/useUpdater";
 import { formatDownloadedMib } from "../../lib/format";
 import { SPRING_CONTROL, SPRING_OVERLAY } from "../../lib/motion";
 import { audexClient } from "../../services/audexClient";
+import { sanitizeUpdateNotes } from "../../services/updater";
 
 interface AboutModalProps {
   open: boolean;
@@ -25,34 +26,36 @@ interface AboutModalProps {
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+const DEFAULT_UPDATE_NOTES = "Incluye mejoras de estabilidad y experiencia en Audex Studio.";
+
 function updateStatusText(updater: UpdaterController): string {
   if (updater.status === "error") {
     return updater.errorMessage ?? "No se pudo completar la actualización.";
   }
-  if (updater.status === "checking") return "Buscando una nueva versión…";
-  if (updater.status === "upToDate") return "Audex Studio está al día.";
+  if (updater.status === "checking") return "Buscando actualizaciones…";
+  if (updater.status === "upToDate") return "Ya tienes la última versión.";
   if (updater.status === "available") {
-    return `Versión ${updater.update?.version ?? ""} disponible.`;
+    return `Nueva versión ${updater.update?.version ?? ""} disponible`;
   }
   if (updater.status === "downloading") {
     return updater.progress.percent === null
-      ? "Descargando actualización…"
-      : `Descargando… ${updater.progress.percent}%`;
+      ? "Descargando nueva versión…"
+      : `Descargando nueva versión… ${updater.progress.percent}%`;
   }
   if (updater.status === "ready") {
     return (
-      updater.errorMessage ?? `Versión ${updater.update?.version ?? ""} lista para instalar.`
+      updater.errorMessage ?? `Lista para instalar (v${updater.update?.version ?? ""})`
     );
   }
-  if (updater.status === "restarting") return "Cerrando para completar la actualización…";
+  if (updater.status === "restarting") return "Reiniciando Audex Studio…";
   return "";
 }
 
 function updateActionLabel(updater: UpdaterController): string {
-  if (updater.status === "checking") return "Comprobando…";
+  if (updater.status === "checking") return "Buscando…";
   if (updater.status === "available") return "Descargar actualización";
   if (updater.status === "downloading") return "Descargando…";
-  if (updater.status === "ready") return "Reiniciar para actualizar";
+  if (updater.status === "ready") return "Reiniciar y actualizar";
   if (updater.status === "restarting") return "Reiniciando…";
   if (updater.status === "error" && updater.update) return "Reintentar descarga";
   return "Buscar actualizaciones";
@@ -222,7 +225,7 @@ export function AboutModal({
               Audex Studio
             </h2>
             <p className="mt-1.5 mb-0 text-[12px] font-medium tracking-[0.01em] text-[var(--text-tertiary)] tabular-nums">
-              v0.4.2
+              v0.4.3
             </p>
             <p className="mt-5 mb-0 text-[13px] font-medium text-[var(--text-primary)]">
               Creado por CriXDZ
@@ -237,7 +240,7 @@ export function AboutModal({
 
             <section
               aria-label="Actualizaciones de Audex Studio"
-              className="mt-6 flex w-full flex-col items-center gap-2.5"
+              className="mt-6 flex w-full flex-col items-center gap-3 border-t border-[var(--border-subtle)] pt-5"
             >
               {statusText && (
                 <div
@@ -293,9 +296,9 @@ export function AboutModal({
                 </div>
               )}
 
-              {updater.status === "available" && updater.update?.notes && (
+              {updater.status === "available" && (
                 <p className="thin-scrollbar m-0 max-h-[80px] max-w-[308px] overflow-y-auto overscroll-contain whitespace-pre-line text-pretty text-[12px] leading-[1.55] text-[var(--text-secondary)]">
-                  {updater.update.notes}
+                  {sanitizeUpdateNotes(updater.update?.notes) ?? DEFAULT_UPDATE_NOTES}
                 </p>
               )}
 

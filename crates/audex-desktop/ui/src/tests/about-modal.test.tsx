@@ -99,7 +99,7 @@ describe("AboutModal", () => {
 
     const officialIcon = screen.getByRole("img", { name: "Icono oficial de Audex Studio" });
     expect(officialIcon.getAttribute("src")).toBe(audexIconUrl);
-    expect(screen.getByText("v0.4.2")).toBeTruthy();
+    expect(screen.getByText("v0.4.3")).toBeTruthy();
     expect(screen.getByText("Creado por CriXDZ")).toBeTruthy();
     expect(screen.getByText(/Nació como una idea en la universidad/)).toBeTruthy();
     expect(screen.getByText("Apache License 2.0")).toBeTruthy();
@@ -129,14 +129,14 @@ describe("AboutModal", () => {
     await openAboutModal();
     fireEvent.click(screen.getByRole("button", { name: "Buscar actualizaciones" }));
 
-    expect(screen.getByRole("button", { name: "Comprobando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Buscando…" })).toBeDisabled();
 
     await act(async () => {
       resolveCheck(null);
       await Promise.resolve();
     });
 
-    expect(await screen.findByText("Audex Studio está al día.")).toBeInTheDocument();
+    expect(await screen.findByText("Ya tienes la última versión.")).toBeInTheDocument();
   });
 
   it("presenta una versión disponible, su progreso real y el reinicio final", async () => {
@@ -156,15 +156,15 @@ describe("AboutModal", () => {
     await openAboutModal();
     fireEvent.click(screen.getByRole("button", { name: "Buscar actualizaciones" }));
 
-    expect(await screen.findByText("Versión 0.5.0 disponible.")).toBeInTheDocument();
+    expect(await screen.findByText("Nueva versión 0.5.0 disponible")).toBeInTheDocument();
     expect(screen.getByText(update.notes ?? "")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Descargar actualización" }));
 
-    expect(screen.getByText("Descargando actualización…")).toBeInTheDocument();
+    expect(screen.getByText("Descargando nueva versión…")).toBeInTheDocument();
     act(() => {
       emitProgress({ downloadedBytes: 50, totalBytes: 100, percent: 50 });
     });
-    expect(screen.getByText("Descargando… 50%")).toBeInTheDocument();
+    expect(screen.getByText("Descargando nueva versión… 50%")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Progreso de la actualización" })).toHaveAttribute(
       "aria-valuenow",
       "50"
@@ -176,9 +176,9 @@ describe("AboutModal", () => {
     });
 
     const restartButton = await screen.findByRole("button", {
-      name: "Reiniciar para actualizar"
+      name: "Reiniciar y actualizar"
     });
-    expect(screen.getByText("Versión 0.5.0 lista para instalar.")).toBeInTheDocument();
+    expect(screen.getByText("Lista para instalar (v0.5.0)")).toBeInTheDocument();
     fireEvent.click(restartButton);
     expect(update.install).toHaveBeenCalledTimes(1);
     await waitFor(() => {
@@ -197,7 +197,7 @@ describe("AboutModal", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Descargar actualización" }));
 
     const restartButton = await screen.findByRole("button", {
-      name: "Reiniciar para actualizar"
+      name: "Reiniciar y actualizar"
     });
     expect(restartButton).toBeDisabled();
     expect(
@@ -258,7 +258,7 @@ describe("AboutModal", () => {
       await Promise.resolve();
     });
     const restartButton = await screen.findByRole("button", {
-      name: "Reiniciar para actualizar"
+      name: "Reiniciar y actualizar"
     });
     fireEvent.click(restartButton);
     fireEvent.click(restartButton);
@@ -293,7 +293,7 @@ describe("AboutModal", () => {
     );
     expect(checkError.textContent).not.toMatch(/network|fetch|updater|IPC|endpoint/i);
     fireEvent.click(screen.getByRole("button", { name: "Buscar actualizaciones" }));
-    expect(await screen.findByText("Versión 0.5.0 disponible.")).toBeInTheDocument();
+    expect(await screen.findByText("Nueva versión 0.5.0 disponible")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Descargar actualización" }));
     const downloadError = await screen.findByText(
@@ -303,7 +303,7 @@ describe("AboutModal", () => {
     expect(screen.queryByRole("button", { name: "Descargando…" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar descarga" }));
-    expect(await screen.findByText("Versión 0.5.0 lista para instalar.")).toBeInTheDocument();
+    expect(await screen.findByText("Lista para instalar (v0.5.0)")).toBeInTheDocument();
     expect(checkForAppUpdateMock).toHaveBeenCalledTimes(2);
     expect(update.download).toHaveBeenCalledTimes(2);
   });
@@ -318,7 +318,7 @@ describe("AboutModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Buscar actualizaciones" }));
     fireEvent.click(await screen.findByRole("button", { name: "Descargar actualización" }));
     const restartButton = await screen.findByRole("button", {
-      name: "Reiniciar para actualizar"
+      name: "Reiniciar y actualizar"
     });
     expect(restartButton).toBeEnabled();
 
@@ -364,7 +364,7 @@ describe("AboutModal", () => {
     });
     await openAboutModal();
 
-    expect(screen.getByText("Versión 0.5.0 disponible.")).toBeInTheDocument();
+    expect(screen.getByText("Nueva versión 0.5.0 disponible")).toBeInTheDocument();
     expect(checkForAppUpdateMock).toHaveBeenCalledTimes(1);
   });
 
@@ -389,7 +389,7 @@ describe("AboutModal", () => {
     act(() => {
       emitProgress({ downloadedBytes: 35, totalBytes: 100, percent: 35 });
     });
-    expect(screen.getByText("Descargando… 35%")).toBeInTheDocument();
+    expect(screen.getByText("Descargando nueva versión… 35%")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar ventana" }));
     await waitFor(() => {
@@ -401,7 +401,7 @@ describe("AboutModal", () => {
       emitProgress({ downloadedBytes: 70, totalBytes: 100, percent: 70 });
     });
     await openAboutModal();
-    expect(screen.getByText("Descargando… 70%")).toBeInTheDocument();
+    expect(screen.getByText("Descargando nueva versión… 70%")).toBeInTheDocument();
     expect(update.download).toHaveBeenCalledTimes(1);
 
     fireEvent.keyDown(window, { key: "Escape" });
@@ -415,7 +415,7 @@ describe("AboutModal", () => {
       await Promise.resolve();
     });
     await openAboutModal();
-    expect(screen.getByText("Versión 0.5.0 lista para instalar.")).toBeInTheDocument();
+    expect(screen.getByText("Lista para instalar (v0.5.0)")).toBeInTheDocument();
     expect(update.download).toHaveBeenCalledTimes(1);
   });
 
@@ -470,10 +470,27 @@ describe("AboutModal", () => {
       emitProgress({ downloadedBytes: 2_621_440, totalBytes: null, percent: null });
     });
 
-    expect(screen.getByText("Descargando actualización…")).toBeInTheDocument();
+    expect(screen.getByText("Descargando nueva versión…")).toBeInTheDocument();
     expect(screen.getByText("2.50 MiB")).toBeInTheDocument();
     const progressbar = screen.getByRole("progressbar", { name: "Progreso de la actualización" });
     expect(progressbar).not.toHaveAttribute("aria-valuenow");
+  });
+
+  it("reemplaza notas técnicas o vacías por un mensaje humano amigable", async () => {
+    checkForAppUpdateMock.mockResolvedValue({
+      ...createUpdate(),
+      notes: "Instaladores de Audex Studio y artefactos para actualizaciones automáticas."
+    });
+
+    render(<AboutModalHarness />);
+    await openAboutModal();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar actualizaciones" }));
+
+    expect(await screen.findByText("Nueva versión 0.5.0 disponible")).toBeInTheDocument();
+    expect(
+      screen.getByText("Incluye mejoras de estabilidad y experiencia en Audex Studio.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/artefactos/i)).not.toBeInTheDocument();
   });
 
   it("atrapa el foco con Tab / Shift+Tab y restaura el foco al cerrar con Escape", async () => {

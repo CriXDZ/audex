@@ -88,7 +88,10 @@ export function mapTrackMetadata(meta: TrackMetadataDto, key: string): Inspected
           ? [meta.thumbnail_url]
           : [];
   const coverCandidates = rawUrls.filter(
-    (url) => url.startsWith("https://") || url.startsWith("http://")
+    (url) =>
+      url.startsWith("https://") ||
+      url.startsWith("http://") ||
+      url.startsWith("data:image/")
   );
 
   return {

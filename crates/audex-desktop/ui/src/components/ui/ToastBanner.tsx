@@ -48,10 +48,10 @@ export function ToastBanner({
     ? toast.kind === "track"
       ? buildTrackSubtitle(toast.item.artist, toast.item.formatLabel, toast.item.sizeBytes)
       : toast.kind === "update"
-        ? `Versión ${toast.item.version} de Audex Studio`
+        ? `Audex Studio ${toast.item.version} ya está lista`
         : audioDownloadActive
           ? "Espera a que termine la descarga de audio"
-          : `Versión ${toast.item.version} lista para reiniciar`
+          : `Reinicia para estrenar la versión ${toast.item.version}`
     : "";
 
   const actionLabel = toast

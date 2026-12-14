@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PiLightningFill, PiMusicNoteFill } from "react-icons/pi";
 import { formatDuration } from "../../lib/format";
 import { SPRING_STAGE } from "../../lib/motion";
@@ -20,17 +20,38 @@ export function TrackPreview({
 }: TrackPreviewProps) {
   const [candidateIndex, setCandidateIndex] = useState(0);
   const [coverLoaded, setCoverLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   const candidateKey = track.coverCandidates.join("|");
   useEffect(() => {
     setCandidateIndex(0);
-    setCoverLoaded(false);
-    if (track.coverCandidates.length === 0) {
+    const first = track.coverCandidates[0] ?? null;
+    if (!first) {
+      setCoverLoaded(false);
       onResolvedCover(null);
+    } else if (first.startsWith("data:image/")) {
+      setCoverLoaded(true);
+      onResolvedCover(first);
+    } else {
+      setCoverLoaded(false);
     }
-  }, [candidateKey, track.coverCandidates.length, onResolvedCover]);
+  }, [candidateKey, track.coverCandidates, onResolvedCover]);
 
   const activeSrc = track.coverCandidates[candidateIndex] ?? null;
+
+  useEffect(() => {
+    if (!activeSrc) return;
+    if (activeSrc.startsWith("data:image/")) {
+      setCoverLoaded(true);
+      onResolvedCover(activeSrc);
+      return;
+    }
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setCoverLoaded(true);
+      onResolvedCover(activeSrc);
+    }
+  }, [activeSrc, onResolvedCover]);
   const showLossyWarning =
     track.alreadyCompressed && (outputFormat === "Flac" || outputFormat === "Wav");
 
@@ -73,6 +94,7 @@ export function TrackPreview({
 
           {activeSrc && (
             <img
+              ref={imgRef}
               src={activeSrc}
               alt="Portada de la pista"
               onLoad={() => {
@@ -87,7 +109,9 @@ export function TrackPreview({
                   onResolvedCover(null);
                 }
               }}
-              className={`block h-full w-full object-cover ${coverLoaded ? "" : "hidden"}`}
+              className={`absolute inset-0 block h-full w-full object-cover transition-opacity duration-200 ${
+                coverLoaded ? "opacity-100" : "opacity-0"
+              }`}
             />
           )}
 

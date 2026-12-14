@@ -125,7 +125,7 @@ export const audexClient = {
       rawMetadataCache.set(key, dto);
       const mapped = mapTrackMetadata(dto, key);
       if (kind === "localFile" && mapped.coverCandidates.length === 0) {
-        const localCover = await this.getTrackCover(rawValue.trim());
+        const localCover = await audexClient.getTrackCover(rawValue.trim());
         if (localCover) {
           return { ...mapped, coverCandidates: [localCover] };
         }
@@ -162,6 +162,8 @@ export const audexClient = {
     const input = toInputDto(kind, rawValue);
     const key = makeSourceKey(kind, rawValue);
     const preloaded = rawMetadataCache.get(key) ?? null;
+    const localCover =
+      kind === "localFile" ? await audexClient.getTrackCover(rawValue.trim()) : null;
 
     let currentProgress: JobProgress = {
       stageLabel: "Conectando...",
@@ -173,7 +175,12 @@ export const audexClient = {
     channel.onmessage = (evt) => {
       if (evt.event === "metadata_extracted") {
         rawMetadataCache.set(key, evt.data);
-        onMetadataDiscovered(mapTrackMetadata(evt.data, key));
+        const discovered = mapTrackMetadata(evt.data, key);
+        onMetadataDiscovered(
+          localCover && discovered.coverCandidates.length === 0
+            ? { ...discovered, coverCandidates: [localCover] }
+            : discovered
+        );
       }
       currentProgress = mapPipelineProgress(evt, kind, settings.volume, currentProgress);
       onProgress(currentProgress);

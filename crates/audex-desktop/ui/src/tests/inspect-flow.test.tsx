@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TrackPreview } from "../features/stage/TrackPreview";
 import { createMockAudexClient, SAMPLE_INSPECTED } from "./mocks/audexClientMock";
 
 const mockClient = createMockAudexClient();
@@ -73,6 +74,32 @@ describe("Flujo de inspeccion de enlaces y manejo de errores humanos", () => {
       expect(
         screen.queryByText("El sitio limitó las peticiones temporalmente.")
       ).not.toBeInTheDocument();
+    });
+  });
+
+  it("muestra inmediatamente la portada incrustada (data:image) en TrackPreview y activa el halo", async () => {
+    const dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ";
+    const onResolvedCover = vi.fn();
+
+    render(
+      <TrackPreview
+        track={{
+          ...SAMPLE_INSPECTED,
+          title: "Archivo Opus Local",
+          coverCandidates: [dataUrl]
+        }}
+        canDirectCopy={true}
+        outputFormat="Opus"
+        onResolvedCover={onResolvedCover}
+      />
+    );
+
+    const coverImg = screen.getByAltText("Portada de la pista");
+    expect(coverImg).toHaveAttribute("src", dataUrl);
+    expect(coverImg).not.toHaveClass("hidden");
+    expect(coverImg).toHaveClass("opacity-100");
+    await waitFor(() => {
+      expect(onResolvedCover).toHaveBeenCalledWith(dataUrl);
     });
   });
 });

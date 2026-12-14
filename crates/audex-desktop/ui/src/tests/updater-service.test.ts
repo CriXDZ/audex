@@ -4,6 +4,7 @@ import {
   checkForAppUpdate,
   classifyUpdaterError,
   relaunchForUpdate,
+  sanitizeUpdateNotes,
   UpdaterError,
   type UpdateDownloadProgress
 } from "../services/updater";
@@ -151,5 +152,16 @@ describe("updater service", () => {
 
     await update?.close?.();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("limpia notas técnicas o con hashes y conserva notas humanas", () => {
+    expect(
+      sanitizeUpdateNotes("Instaladores de Audex Studio y artefactos para actualizaciones automáticas.")
+    ).toBeNull();
+    expect(sanitizeUpdateNotes("fix(desktop): 1a2b3c4d")).toBeNull();
+    expect(sanitizeUpdateNotes("   ")).toBeNull();
+    expect(
+      sanitizeUpdateNotes("Mejoras de estabilidad, diseño y experiencia en Audex Studio.")
+    ).toBe("Mejoras de estabilidad, diseño y experiencia en Audex Studio.");
   });
 });

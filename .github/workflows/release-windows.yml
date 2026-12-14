@@ -50,7 +50,7 @@ jobs:
           projectPath: crates/audex-desktop
           tagName: ${{ github.ref_name }}
           releaseName: Audex Studio v__VERSION__
-          releaseBody: Instaladores de Audex Studio y artefactos para actualizaciones automáticas.
+          releaseBody: Mejoras de estabilidad, diseño y experiencia en Audex Studio.
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true

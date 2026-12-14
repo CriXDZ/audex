@@ -84,7 +84,7 @@ describe("Flujo completo de Toast de actualización y guardia con descarga de au
     vi.useRealTimers();
 
     expect(await screen.findByRole("dialog", { name: "Audex Studio" })).toBeInTheDocument();
-    expect(screen.getByText("Versión 0.5.0 disponible.")).toBeInTheDocument();
+    expect(screen.getByText("Nueva versión 0.5.0 disponible")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Descargar actualización" }));
     fireEvent.click(screen.getByRole("button", { name: "Cerrar ventana" }));
@@ -114,7 +114,7 @@ describe("Flujo completo de Toast de actualización y guardia con descarga de au
 
     fireEvent.click(screen.getByTitle("Acerca de Audex Studio"));
     expect(await screen.findByRole("dialog", { name: "Audex Studio" })).toBeInTheDocument();
-    const modalRestartBtn = screen.getByRole("button", { name: "Reiniciar para actualizar" });
+    const modalRestartBtn = screen.getByRole("button", { name: "Reiniciar y actualizar" });
     expect(modalRestartBtn).toBeDisabled();
     expect(
       screen.getByText("Espera a que termine la descarga de audio para reiniciar.")
