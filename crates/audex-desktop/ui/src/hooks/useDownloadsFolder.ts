@@ -8,6 +8,14 @@ export function useDownloadsFolder(destinationDir: string, destinationReady: boo
   const inflightRef = useRef<Map<string, Promise<string | null>>>(new Map());
   const coverMapRef = useRef<Record<string, string | null>>({});
   const refreshSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     coverMapRef.current = coverMap;
@@ -19,7 +27,7 @@ export function useDownloadsFolder(destinationDir: string, destinationReady: boo
       if (!targetDir) return [];
       const seq = ++refreshSeqRef.current;
       const list = await audexClient.listFolderTracks(targetDir);
-      if (seq !== refreshSeqRef.current) {
+      if (!mountedRef.current || seq !== refreshSeqRef.current) {
         return list;
       }
       setTracks(list);
@@ -45,12 +53,14 @@ export function useDownloadsFolder(destinationDir: string, destinationReady: boo
     const promise = audexClient
       .getTrackCover(trackId)
       .then((src) => {
+        if (!mountedRef.current) return src;
         if (!(trackId in coverMapRef.current)) {
           coverMapRef.current = { ...coverMapRef.current, [trackId]: src };
         }
         setCoverMap((prev) => (trackId in prev ? prev : { ...prev, [trackId]: src }));
         return src;
       })
+      .catch(() => null)
       .finally(() => {
         inflightRef.current.delete(trackId);
       });

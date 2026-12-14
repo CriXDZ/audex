@@ -200,22 +200,161 @@ export function mapPipelineOutput(
   };
 }
 
+const TECHNICAL_JARGON_PATTERN =
+  /\b(ffmpeg|yt-dlp|lofty|deno|tauri|ipc|panic|stack backtrace|os error|stderr|stdout|audex doctor|--cookies|--output-dir)\b/i;
+
+const PATH_OR_TRACE_PATTERN =
+  /(?:[A-Za-z]:\\[^\s'"]+|\/(?:Users|home|var|tmp|etc|opt|mnt)\/[^\s'"]+|\n\s*at\s+[^\n]+)/;
+
+function sanitizeUserText(raw: string): string {
+  return raw
+    .replace(/\r?\n\s*at\s+.*$/gms, "")
+    .replace(/[A-Za-z]:\\[^\s'"]+/g, "")
+    .replace(/\/(?:Users|home|var|tmp|etc|opt|mnt)\/[^\s'"]+/g, "")
+    .replace(/\(os error \d+\)/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function containsTechnicalJargon(text: string): boolean {
+  return TECHNICAL_JARGON_PATTERN.test(text) || PATH_OR_TRACE_PATTERN.test(text);
+}
+
+function humanizeByKind(kind: AudexErrorDto["kind"]): {
+  summary: string;
+  remediation: string | null;
+} | null {
+  switch (kind) {
+    case "http_forbidden403":
+      return {
+        summary: "El sitio rechazó el acceso al recurso.",
+        remediation:
+          "Abre Estado del motor para actualizar las herramientas o verifica que el enlace sea público."
+      };
+    case "rate_limited429":
+      return {
+        summary: "El sitio limitó temporalmente las solicitudes.",
+        remediation: "Espera unos minutos y vuelve a intentarlo."
+      };
+    case "js_runtime_missing":
+      return {
+        summary: "Falta un componente del sistema para leer este enlace.",
+        remediation: "Abre Estado del motor o comprueba tu entorno e inténtalo de nuevo."
+      };
+    case "age_restricted":
+      return {
+        summary: "Este recurso requiere verificación de cuenta y no puede procesarse aquí.",
+        remediation: null
+      };
+    case "geo_blocked":
+      return {
+        summary: "Este contenido no está disponible en tu región.",
+        remediation: null
+      };
+    case "private_or_unavailable":
+      return {
+        summary: "El recurso no está disponible, es privado o fue eliminado.",
+        remediation: "Verifica que el enlace siga activo y sea público."
+      };
+    case "network_unreachable":
+      return {
+        summary: "No se pudo conectar. Verifica tu conexión a internet.",
+        remediation: "Comprueba tu red, VPN o firewall y vuelve a intentarlo."
+      };
+    case "invalid_stream":
+      return {
+        summary: "No se encontró una pista de audio compatible en este enlace.",
+        remediation: "Comprueba que el enlace tenga audio y vuelve a intentarlo."
+      };
+    case "unknown":
+    default:
+      return null;
+  }
+}
+
+function humanizeUnknownMessage(rawText: string): {
+  summary: string;
+  remediation: string | null;
+} {
+  const lower = rawText.toLowerCase();
+  if (/cancelad|abortad/.test(lower)) {
+    return { summary: "Operación cancelada.", remediation: null };
+  }
+  if (/no encontrado|not found|enoent/.test(lower)) {
+    return { summary: "No se encontró el archivo o la carpeta indicada.", remediation: null };
+  }
+  if (/permiso|permission denied|acceso denegado/.test(lower)) {
+    return {
+      summary: "No tienes permisos de escritura en la carpeta elegida.",
+      remediation: "Elige otra carpeta de destino e inténtalo de nuevo."
+    };
+  }
+  if (/dependencia|no encontrado en path/.test(lower)) {
+    return {
+      summary: "Falta una herramienta necesaria para procesar el audio.",
+      remediation: "Abre Estado del motor para repararlo automáticamente."
+    };
+  }
+  if (/metadatos|contenedor|lofty/.test(lower)) {
+    return { summary: "No se pudo leer o guardar el archivo de audio.", remediation: null };
+  }
+  if (/\burl\b|enlace/.test(lower)) {
+    return {
+      summary: "El enlace ingresado no es válido.",
+      remediation: "Usa un enlace web válido (http:// o https://)."
+    };
+  }
+  const cleaned = sanitizeUserText(rawText);
+  if (cleaned && !containsTechnicalJargon(cleaned)) {
+    return { summary: cleaned, remediation: null };
+  }
+  return {
+    summary: "Ocurrió un problema inesperado al procesar el audio.",
+    remediation: "Inténtalo de nuevo o revisa el Estado del motor."
+  };
+}
+
 export function mapError(err: unknown): UserFacingError {
   if (err && typeof err === "object" && "summary" in err) {
     const dto = err as AudexErrorDto;
+    const rawSummary = typeof dto.summary === "string" ? dto.summary : "";
+    const rawRemediation = typeof dto.remediation === "string" ? dto.remediation : null;
+    const headline = dto.retryable ? "Error temporal" : "No se pudo completar";
+
+    const byKind = dto.kind ? humanizeByKind(dto.kind) : null;
+    if (byKind) {
+      const cleanRaw = sanitizeUserText(rawSummary);
+      const summary =
+        cleanRaw && !containsTechnicalJargon(rawSummary) ? cleanRaw : byKind.summary;
+      const cleanRem = rawRemediation ? sanitizeUserText(rawRemediation) : "";
+      const remediation =
+        cleanRem && rawRemediation && !containsTechnicalJargon(rawRemediation)
+          ? cleanRem
+          : byKind.remediation;
+      return { headline, summary, remediation, retryable: Boolean(dto.retryable) };
+    }
+
+    const fallback = humanizeUnknownMessage(rawSummary);
+    const cleanRem = rawRemediation ? sanitizeUserText(rawRemediation) : "";
+    const remediation =
+      cleanRem && rawRemediation && !containsTechnicalJargon(rawRemediation)
+        ? cleanRem
+        : fallback.remediation;
     return {
-      headline: dto.retryable ? "Error temporal" : "No se pudo completar",
-      summary: dto.summary,
-      remediation: dto.remediation,
-      retryable: dto.retryable
+      headline,
+      summary: fallback.summary,
+      remediation,
+      retryable: Boolean(dto.retryable)
     };
   }
-  const message =
-    err instanceof Error ? err.message : typeof err === "string" ? err : "Ocurrió un problema inesperado.";
+
+  const rawMessage =
+    err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  const humanized = humanizeUnknownMessage(rawMessage);
   return {
     headline: "No se pudo completar",
-    summary: message,
-    remediation: null,
+    summary: humanized.summary,
+    remediation: humanized.remediation,
     retryable: false
   };
 }

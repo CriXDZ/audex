@@ -36,8 +36,18 @@ export function useDownloadSession(
 
   const probeSeqRef = useRef(0);
   const directCopySeqRef = useRef(0);
+  const activeJobIdRef = useRef<string | null>(null);
+  const inspectingKeyRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
   const latestInputRef = useRef({ sourceKind, inputValue });
   latestInputRef.current = { sourceKind, inputValue };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const seq = ++directCopySeqRef.current;
@@ -71,17 +81,18 @@ export function useDownloadSession(
 
   const switchTab = useCallback(
     (next: ActiveTab) => {
-      if (activeJobId !== null) return;
+      if (activeJobIdRef.current !== null) return;
       setActiveTabState(next);
       if (next !== "downloads" && next !== sourceKind) {
         setSourceKind(next);
         clearInspected();
       }
     },
-    [activeJobId, clearInspected, sourceKind]
+    [clearInspected, sourceKind]
   );
 
   const inspectWith = useCallback(async (kind: SourceKind, rawValue: string) => {
+    if (activeJobIdRef.current !== null) return;
     const trimmed = rawValue.trim();
     if (!trimmed) {
       setError({
@@ -93,6 +104,12 @@ export function useDownloadSession(
       return;
     }
 
+    const requestKey = `${kind}:${trimmed}`;
+    if (inspectingKeyRef.current === requestKey) {
+      return;
+    }
+
+    inspectingKeyRef.current = requestKey;
     const seq = ++probeSeqRef.current;
     setError(null);
     setIsInspecting(true);
@@ -100,6 +117,7 @@ export function useDownloadSession(
       const track = await audexClient.inspectSource(kind, trimmed);
       const latest = latestInputRef.current;
       if (
+        !mountedRef.current ||
         seq !== probeSeqRef.current ||
         latest.sourceKind !== kind ||
         latest.inputValue.trim() !== trimmed
@@ -108,40 +126,43 @@ export function useDownloadSession(
       }
       setInspectedTrack(track);
     } catch (err) {
-      if (seq === probeSeqRef.current) {
+      if (mountedRef.current && seq === probeSeqRef.current) {
         setError(err as UserFacingError);
       }
     } finally {
-      if (seq === probeSeqRef.current) {
+      if (inspectingKeyRef.current === requestKey) {
+        inspectingKeyRef.current = null;
+      }
+      if (mountedRef.current && seq === probeSeqRef.current) {
         setIsInspecting(false);
       }
     }
   }, []);
 
   const inspect = useCallback(async () => {
-    if (activeJobId !== null) return;
+    if (activeJobIdRef.current !== null) return;
     await inspectWith(sourceKind, inputValue);
-  }, [activeJobId, inputValue, inspectWith, sourceKind]);
+  }, [inputValue, inspectWith, sourceKind]);
 
   const pickLocalFile = useCallback(async () => {
-    if (activeJobId !== null) return;
+    if (activeJobIdRef.current !== null) return;
     const picked = await audexClient.pickAudioFile();
-    if (!picked) return;
+    if (!picked || !mountedRef.current || activeJobIdRef.current !== null) return;
     setInputValueState(picked);
     clearInspected();
     await inspectWith("localFile", picked);
-  }, [activeJobId, clearInspected, inspectWith]);
+  }, [clearInspected, inspectWith]);
 
   const handleFileDrop = useCallback(
     (filePath: string) => {
-      if (activeJobId !== null) return;
+      if (activeJobIdRef.current !== null) return;
       setActiveTabState("localFile");
       setSourceKind("localFile");
       setInputValueState(filePath);
       clearInspected();
       void inspectWith("localFile", filePath);
     },
-    [activeJobId, clearInspected, inspectWith]
+    [clearInspected, inspectWith]
   );
 
   useEffect(() => {
@@ -175,7 +196,7 @@ export function useDownloadSession(
   }, [activeJobId, handleFileDrop]);
 
   const start = useCallback(async () => {
-    if (activeJobId !== null) return;
+    if (activeJobIdRef.current !== null) return;
     const trimmed = inputValue.trim();
     if (!trimmed) {
       setError({
@@ -188,6 +209,7 @@ export function useDownloadSession(
     }
 
     const jobId = crypto.randomUUID();
+    activeJobIdRef.current = jobId;
     setActiveJobId(jobId);
     setIsCancelling(false);
     setError(null);
@@ -199,17 +221,28 @@ export function useDownloadSession(
         sourceKind,
         trimmed,
         settings,
-        (nextProgress) => setProgress(nextProgress),
-        (track) => setInspectedTrack(track)
+        (nextProgress) => {
+          if (mountedRef.current) setProgress(nextProgress);
+        },
+        (track) => {
+          if (mountedRef.current) setInspectedTrack(track);
+        }
       );
-      await callbacks.onCompleted(completed);
+      if (mountedRef.current) {
+        await callbacks.onCompleted(completed);
+      }
     } catch (err) {
-      setError(err as UserFacingError);
+      if (mountedRef.current) {
+        setError(err as UserFacingError);
+      }
     } finally {
-      setActiveJobId(null);
-      setIsCancelling(false);
+      activeJobIdRef.current = null;
+      if (mountedRef.current) {
+        setActiveJobId(null);
+        setIsCancelling(false);
+      }
     }
-  }, [activeJobId, callbacks, inputValue, settings, sourceKind]);
+  }, [callbacks, inputValue, settings, sourceKind]);
 
   const cancel = useCallback(async () => {
     if (!activeJobId) return;

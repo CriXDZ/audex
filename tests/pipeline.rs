@@ -165,6 +165,45 @@ mod metadata {
     }
 
     #[tokio::test]
+    async fn extreme_windows_paths_bare_file_and_oversize_cover() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let nested = root
+            .path()
+            .join("Sesión (Acústica) 2026 [Ñandú]")
+            .join("Subcarpeta");
+        std::fs::create_dir_all(&nested).expect("create nested dir");
+
+        let bare_mp3 = nested.join("pista sin datos (v1).mp3");
+        let mut frame = vec![0u8; 417];
+        frame[0] = 0xFF;
+        frame[1] = 0xFB;
+        frame[2] = 0x90;
+        frame[3] = 0x00;
+        let mut minimal_mp3 = Vec::with_capacity(417 * 4);
+        for _ in 0..4 {
+            minimal_mp3.extend_from_slice(&frame);
+        }
+        std::fs::write(&bare_mp3, &minimal_mp3).expect("write bare mp3");
+
+        let bare_meta = MetadataEngine::read_metadata(&bare_mp3).expect("read bare mp3");
+        assert!(bare_meta.title.is_empty());
+        assert!(bare_meta.artist.is_none());
+        assert!(MetadataEngine::read_embedded_cover(&bare_mp3).is_none());
+
+        let oversize_bytes = vec![0xABu8; 10 * 1024 * 1024 + 64];
+        MetadataEngine::embed_cover_art(&bare_mp3, oversize_bytes, Some("image/jpeg".into()))
+            .expect("embed oversize picture tag");
+        assert!(MetadataEngine::read_embedded_cover(&bare_mp3).is_none());
+
+        let missing_path = nested.join("no_existe.mp3");
+        let err = MetadataEngine::new()
+            .write_metadata_with_cover(&missing_path, &bare_meta, None)
+            .await
+            .expect_err("missing target must fail cleanly");
+        assert!(matches!(err, AudexError::FileNotFound(_)));
+    }
+
+    #[tokio::test]
     async fn local_embedded_cover_and_metadata_preserved_on_write_and_pipeline() {
         let dir = tempfile::tempdir().expect("tempdir");
         let source_mp3 = dir.path().join("source.mp3");
@@ -782,6 +821,45 @@ mod cancellation {
             .map(|e| e.file_name().to_string_lossy().to_string())
             .collect();
         assert_eq!(entries, vec!["source.wav".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn local_pipeline_invalid_output_dir_and_cancel_leave_zero_part_files() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src_wav = dir.path().join("entrada.wav");
+        std::fs::write(&src_wav, fixtures::dummy_wav()).expect("write wav");
+
+        let blocked_dir_as_file = dir.path().join("archivo_bloqueado.txt");
+        std::fs::write(&blocked_dir_as_file, b"lock").expect("write lock file");
+
+        let mut bad_opts = PipelineOptions::from_input(
+            InputSource::LocalFile(src_wav.clone()),
+            &blocked_dir_as_file,
+        );
+        bad_opts.output_format = OutputFormat::Mp3;
+        let bad_res = AudioPipeline::new(bad_opts).execute().await;
+        assert!(bad_res.is_err());
+
+        let cancel_token = tokio_util::sync::CancellationToken::new();
+        cancel_token.cancel();
+        let mut cancel_opts =
+            PipelineOptions::from_input(InputSource::LocalFile(src_wav.clone()), dir.path());
+        cancel_opts.output_format = OutputFormat::Mp3;
+        cancel_opts.cancel_token = cancel_token;
+        let cancel_res = AudioPipeline::new(cancel_opts).execute().await;
+        assert!(matches!(cancel_res, Err(AudexError::Aborted)));
+
+        let leftovers: Vec<String> = std::fs::read_dir(dir.path())
+            .expect("read_dir")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|name| name.contains(".audex.part.") || name.contains(".audex.stage1."))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "Residuos temporales encontrados: {:?}",
+            leftovers
+        );
     }
 }
 

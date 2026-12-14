@@ -76,6 +76,15 @@ export function useAudioPlayer(
 
   useEffect(() => {
     const audio = audioRef.current;
+    return () => {
+      if (audio) {
+        audio.pause();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
     if (!audio) return;
     audio.volume = volume;
     audio.muted = isMuted;
@@ -134,6 +143,7 @@ export function useAudioPlayer(
 
   const previewSeek = useCallback(
     (fraction: number) => {
+      if (!Number.isFinite(fraction)) return;
       setIsSeeking(true);
       const effectiveDuration =
         duration > 0 ? duration : (currentTrack?.durationSeconds ?? 0);
@@ -146,6 +156,10 @@ export function useAudioPlayer(
 
   const commitSeek = useCallback(
     (fraction: number) => {
+      if (!Number.isFinite(fraction)) {
+        setIsSeeking(false);
+        return;
+      }
       const audio = audioRef.current;
       const effectiveDuration =
         audio && Number.isFinite(audio.duration) && audio.duration > 0
@@ -162,6 +176,7 @@ export function useAudioPlayer(
   );
 
   const setVolume = useCallback((next: number) => {
+    if (!Number.isFinite(next)) return;
     const clamped = Math.max(0, Math.min(1, next));
     setVolumeState(clamped);
     if (clamped > 0) {
@@ -185,7 +200,9 @@ export function useAudioPlayer(
     if (isSeeking) return;
     const audio = audioRef.current;
     if (!audio) return;
-    setCurrentTime(audio.currentTime);
+    if (Number.isFinite(audio.currentTime)) {
+      setCurrentTime(audio.currentTime);
+    }
     if (Number.isFinite(audio.duration) && audio.duration > 0) {
       setDuration(audio.duration);
     }

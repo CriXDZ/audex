@@ -1139,4 +1139,26 @@ mod tests {
             expected_fallback
         );
     }
+
+    #[test]
+    fn active_job_guard_releases_slot_even_after_panic_and_blocks_parallel_same_id() {
+        let state = AppState::new();
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let guard = state.register_job("job-panic").expect("registro inicial");
+            assert!(state.register_job("job-panic").is_err());
+            assert_eq!(state.active_job_count(), 1);
+            let _tok = guard.token();
+            panic!("fallo simulado en tarea");
+        }));
+        assert!(res.is_err());
+        assert_eq!(state.active_job_count(), 0);
+        assert!(!state.is_job_active("job-panic"));
+
+        let re_registered = state
+            .register_job("job-panic")
+            .expect("slot liberado tras panic");
+        assert_eq!(state.active_job_count(), 1);
+        drop(re_registered);
+        assert_eq!(state.active_job_count(), 0);
+    }
 }
